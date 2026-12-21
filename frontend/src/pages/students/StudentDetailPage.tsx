@@ -12,9 +12,10 @@ import {
 import type { CustomFeeItem } from '@/lib/db/pouchdb'
 import type { Student, Grade, Attendance, Payment, StudentDocument, FeeStructure } from '@/types'
 import { formatDate, getInitials, cn } from '@/lib/utils'
-import { evalTypeToLabel } from '@/lib/evaluation-types'
 import { StudentPhoto } from '@/components/ui/student-photo'
 import { AttendanceHistory } from './AttendanceHistory'
+import { GradeHistory } from './GradeHistory'
+import { usePeriods } from '@/lib/db/hooks'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { PageHeader, DetailHeader, InfoGrid, EmptyState } from '@/components/layout/page'
 import { Button } from '@/components/ui/button'
@@ -109,6 +110,8 @@ export function StudentDetailPage() {
     },
     enabled: !!student
   })
+
+  const { periods } = usePeriods()
 
   const { data: grades } = useQuery({
     queryKey: ['student-grades', id],
@@ -732,37 +735,11 @@ export function StudentDetailPage() {
               <CardTitle>Notes</CardTitle>
             </CardHeader>
             <CardContent>
-              {grades && grades.length > 0 ? (
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Matière</TableHead>
-                      <TableHead>Note</TableHead>
-                      <TableHead>Coefficient</TableHead>
-                      <TableHead>Type</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {grades.map((grade) => (
-                      <TableRow key={grade.id}>
-                        <TableCell>{subjectNameMap.get(grade.subjectId) ?? grade.subjectId}</TableCell>
-                        <TableCell>
-                          {grade.value}/{grade.maxValue}
-                        </TableCell>
-                        <TableCell>{grade.coefficient}</TableCell>
-                        <TableCell>
-                          {evalTypeToLabel(grade.evaluationType)}
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              ) : (
-                <EmptyState
-                  title="Aucune note enregistrée"
-                  description="Les notes saisies pour cet élève apparaîtront ici."
-                />
-              )}
+              <GradeHistory
+                grades={grades ?? []}
+                subjectName={(sid) => subjectNameMap.get(sid) ?? sid}
+                periods={periods}
+              />
             </CardContent>
           </Card>
         </TabsContent>
