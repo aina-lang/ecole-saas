@@ -157,7 +157,7 @@ export function DataTable<T>({
             <div key={column.key} className="min-w-[180px] flex-1">
               {column.filterType === 'select' && column.filterOptions ? (
                 <select
-                  className="h-9 w-full rounded-xl border border-input bg-white/70 px-3 py-1 text-sm dark:bg-white/5"
+                  className="h-9 w-full rounded-xl border border-transparent bg-muted px-3 py-1 text-sm dark:bg-white/5"
                   value={filters[column.key] ?? ''}
                   onChange={(e) => {
                     onFilterChange(column.key, e.target.value)

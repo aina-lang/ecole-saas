@@ -69,7 +69,7 @@ export function TitleBar() {
 
   return (
     <div
-      className="flex h-14 w-full select-none items-center justify-between border-b border-white/50 bg-transparent px-4 dark:border-white/5"
+      className="flex h-14 w-full select-none items-center justify-between bg-transparent px-4"
       style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
     >
       <div className="flex items-center gap-2 text-sm font-medium text-muted-foreground">

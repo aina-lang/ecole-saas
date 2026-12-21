@@ -69,7 +69,7 @@ export function Topbar({ title }: TopbarProps) {
   }
 
   return (
-    <header className="flex h-14 items-center justify-between border-b border-white/50 bg-white/30 px-4 shrink-0 backdrop-blur-md dark:border-white/5 dark:bg-white/[0.02]">
+    <header className="flex h-14 items-center justify-between bg-transparent px-4 shrink-0">
       <div className="flex items-center gap-3">
         <Sheet open={isMobileMenuOpen} onOpenChange={setIsMobileMenuOpen}>
           <SheetTrigger asChild>

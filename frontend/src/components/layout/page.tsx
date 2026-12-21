@@ -57,7 +57,7 @@ export function PageHeader({ title, description, backTo, actions, className }: P
 
 export function FilterBar({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <div className={cn('flex flex-wrap items-center gap-3 rounded-lg border bg-card p-3', className)}>
+    <div className={cn('flex flex-wrap items-center gap-3 glass rounded-2xl p-3', className)}>
       {children}
     </div>
   )
@@ -85,7 +85,7 @@ export function FormShell({ children, actions, hint, className }: FormShellProps
       {children}
       <div
         className={cn(
-          'fixed bottom-0 left-0 right-0 z-20 border-t bg-card/95 backdrop-blur supports-[backdrop-filter]:bg-card/80',
+          'fixed bottom-0 left-0 right-0 z-20 glass',
           sidebarOpen ? 'lg:left-60' : 'lg:left-16',
         )}
       >

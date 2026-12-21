@@ -41,12 +41,12 @@ export function Sidebar() {
   return (
     <aside
       className={cn(
-        'relative z-10 hidden flex-col border-r border-white/60 glass text-sidebar-foreground dark:border-white/5 transition-all duration-300 lg:flex rounded-l-[14px]',
+        'relative z-10 hidden flex-col glass text-sidebar-foreground transition-all duration-300 lg:flex rounded-l-[14px]',
         sidebarOpen ? 'w-60' : 'w-16'
       )}
     >
       <div
-        className={cn('flex h-14 items-center gap-2 border-b border-sidebar-border', sidebarOpen ? 'px-4' : 'justify-center px-2')}
+        className={cn('flex h-14 items-center gap-2', sidebarOpen ? 'px-4' : 'justify-center px-2')}
         style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
       >
         {logoUrl ? (
@@ -70,7 +70,7 @@ export function Sidebar() {
         onClick={toggleSidebar}
         aria-label={sidebarOpen ? 'Replier le menu' : 'Déplier le menu'}
         style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
-        className="absolute -right-3 top-[18px] z-20 flex h-6 w-6 items-center justify-center rounded-full border border-border bg-background text-muted-foreground shadow-sm transition-colors hover:text-foreground"
+        className="absolute -right-3 top-[18px] z-20 flex h-6 w-6 items-center justify-center rounded-full bg-card text-muted-foreground transition-colors hover:text-foreground"
       >
         {sidebarOpen ? <ChevronLeft className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
       </button>
@@ -80,7 +80,7 @@ export function Sidebar() {
       <Separator />
       <div
         className={cn(
-          'border-t border-sidebar-border',
+          '',
           sidebarOpen ? 'p-3' : 'py-3'
         )}
       >
