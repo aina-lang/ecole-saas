@@ -1,8 +1,8 @@
-import { useState, useMemo, useEffect } from 'react'
+import { useState, useMemo } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { queryEntities, saveEntity, getEntityById } from '@/lib/db/pouchdb-compat'
-import type { AcademicYear, Class, Student, Grade, Subject, PromotionDecision } from '@/types'
+import type { Class, Student, Grade, Subject, PromotionDecision } from '@/types'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { PageHeader, FilterBar, EmptyState } from '@/components/layout/page'
@@ -20,6 +20,7 @@ import { Badge } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { InfoCircledIcon } from '@radix-ui/react-icons'
+import { useSchoolYear, yearIdOf } from '@/lib/school-year'
 
 interface StudentRow {
   id: string
@@ -30,30 +31,17 @@ interface StudentRow {
 
 export function DeliberationPage() {
   const queryClient = useQueryClient()
-  const [selectedYearId, setSelectedYearId] = useState<string>('')
+  // La délibération porte sur l'année de travail (l'année en cours, ou
+  // l'année consultée en archive — alors en lecture seule).
+  const { working } = useSchoolYear()
+  const selectedYearId = working?.id ?? ''
   const [selectedClassId, setSelectedClassId] = useState<string>('')
   const [decisions, setDecisions] = useState<Record<string, PromotionDecision>>({})
-
-  const { data: academicYears } = useQuery({
-    queryKey: ['academicYears-deliberation'],
-    queryFn: () => queryEntities<AcademicYear>('AcademicYear' as any),
-  })
 
   const { data: classes } = useQuery({
     queryKey: ['classes-deliberation'],
     queryFn: () => queryEntities<Class>('Class'),
   })
-
-  const currentYear = useMemo(
-    () => academicYears?.find((y) => y.isCurrent),
-    [academicYears],
-  )
-
-  useEffect(() => {
-    if (currentYear && !selectedYearId) {
-      setSelectedYearId(currentYear.id)
-    }
-  }, [currentYear, selectedYearId])
 
   const { data: students, isLoading: studentsLoading } = useQuery({
     queryKey: ['students-deliberation', selectedClassId],
@@ -91,11 +79,9 @@ export function DeliberationPage() {
     queryKey: ['grades-deliberation', selectedClassId, selectedYearId],
     queryFn: async () => {
       if (!students?.length) return []
-      const allGrades = await queryEntities<Grade>('Grade')
+      const yearGrades = await queryEntities<Grade>('Grade', { academicYear: selectedYearId })
       const studentIds = new Set(students.map((s) => s.id))
-      return allGrades.filter(
-        (g) => studentIds.has(g.studentId) && (g as any).academicYearId === selectedYearId,
-      )
+      return yearGrades.filter((g) => studentIds.has(g.studentId))
     },
     enabled: !!students?.length && !!selectedYearId,
   })
@@ -166,7 +152,7 @@ export function DeliberationPage() {
 
   const saveMutation = useMutation({
     mutationFn: async () => {
-      const existingEnrollments = await queryEntities<any>('StudentEnrollment' as any)
+      const existingEnrollments = await queryEntities<any>('StudentEnrollment' as any, { academicYear: selectedYearId })
       const now = new Date().toISOString()
       const selectedClass = classes?.find((c) => c.id === selectedClassId)
       const levelId = selectedClass?.levelId || ''
@@ -174,7 +160,7 @@ export function DeliberationPage() {
       for (const row of studentRows) {
         const decision = getDecision(row.id, row.average)
         const existing = existingEnrollments.find(
-          (e: any) => e.studentId === row.id && e.academicYearId === selectedYearId,
+          (e: any) => e.studentId === row.id && yearIdOf('StudentEnrollment', e) === selectedYearId,
         )
 
         if (existing) {
@@ -275,19 +261,10 @@ export function DeliberationPage() {
 
       <FilterBar>
         <div className="space-y-2">
-          <Label>Année académique</Label>
-          <Select value={selectedYearId} onValueChange={setSelectedYearId}>
-            <SelectTrigger className="w-64">
-              <SelectValue placeholder="Sélectionner une année" />
-            </SelectTrigger>
-            <SelectContent>
-              {academicYears?.map((y) => (
-                <SelectItem key={y.id} value={y.id}>
-                  {y.label || (y as any).name} {y.isCurrent ? '(En cours)' : ''}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <Label>Année scolaire</Label>
+          <p className="flex h-9 items-center rounded-xl bg-card px-3 text-sm font-medium tabular-nums ring-1 ring-black/[0.06] dark:ring-white/10">
+            {working?.label ?? '—'}
+          </p>
         </div>
         <div className="space-y-2">
           <Label>Classe</Label>

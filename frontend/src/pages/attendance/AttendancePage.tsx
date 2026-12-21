@@ -5,6 +5,7 @@ import { Ban, Check, Clock, RotateCw, Users, X } from 'lucide-react'
 import { MagnifyingGlassIcon } from '@radix-ui/react-icons'
 
 import { useLocalQuery } from '@/lib/db/hooks'
+import { referenceDay, useSchoolYear } from '@/lib/school-year'
 import { queryEntities } from '@/lib/db/pouchdb-compat'
 import type { Student } from '@/types'
 import { cn } from '@/lib/utils'
@@ -78,7 +79,9 @@ const STATUS_CONFIG: Record<
 const PAGE_SIZE = 50
 
 export function AttendancePage() {
-  const [date, setDate] = useState<Date>(new Date())
+  // Jour par défaut : aujourd'hui, ou le dernier jour de l'année consultée.
+  const [date, setDate] = useState<Date>(() => new Date(`${referenceDay()}T12:00:00`))
+  const { working } = useSchoolYear()
   const [classId, setClassId] = useState<string>('')
   const [entries, setEntries] = useState<StudentAttendanceEntry[]>([])
   const [search, setSearch] = useState('')
@@ -86,7 +89,8 @@ export function AttendancePage() {
   const [page, setPage] = useState(1)
   const queryClient = useQueryClient()
   const { data: classes } = useLocalQuery<ClassOption>('Class')
-  const today = new Date()
+  const today = new Date(`${referenceDay(working)}T23:59:59`)
+  const yearStart = working ? new Date(`${working.start}T00:00:00`) : undefined
   const dateStr = format(date, 'yyyy-MM-dd')
 
   const { data: students, isLoading: loadingStudents } = useQuery<Student[]>({
@@ -188,6 +192,7 @@ export function AttendancePage() {
           value={date}
           onChange={(d) => d && setDate(d)}
           max={today}
+          min={yearStart}
           className="w-[180px]"
         />
         <Combobox

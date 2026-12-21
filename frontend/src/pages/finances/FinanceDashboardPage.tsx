@@ -1,3 +1,4 @@
+import { getWorkingSchoolYear, monthsOf } from '@/lib/school-year'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { format } from 'date-fns'
@@ -54,14 +55,19 @@ async function fetchDashboard(): Promise<DashboardData> {
     .filter(p => p.status === 'overdue')
     .reduce((sum, p) => sum + (p.amount || 0), 0)
 
+  // Encaissements par mois de l'année scolaire affichée, dans l'ordre de
+  // l'année (rentrée → fin), et non plus mois civils mélangés entre années.
   const monthLabels = ['Jan', 'Fév', 'Mar', 'Avr', 'Mai', 'Juin', 'Juil', 'Aoû', 'Sep', 'Oct', 'Nov', 'Déc']
-  const monthlyCollectionMap: Record<string, number> = {}
+  const year = getWorkingSchoolYear()
+  const buckets = new Map<string, number>((year ? monthsOf(year) : []).map((k) => [k, 0]))
   payments.filter(p => p.status === 'paid').forEach(p => {
-    const d = new Date(p.dueDate)
-    const key = monthLabels[d.getMonth()]
-    monthlyCollectionMap[key] = (monthlyCollectionMap[key] || 0) + (p.paidAmount || 0)
+    const key = String(p.paidAt || p.dueDate || '').slice(0, 7)
+    if (!/^\d{4}-\d{2}$/.test(key)) return
+    buckets.set(key, (buckets.get(key) ?? 0) + (p.paidAmount || 0))
   })
-  const monthlyCollection = Object.entries(monthlyCollectionMap).map(([month, amount]) => ({ month, amount }))
+  const monthlyCollection = [...buckets.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([key, amount]) => ({ month: `${monthLabels[Number(key.slice(5, 7)) - 1]} ${key.slice(2, 4)}`, amount }))
 
   const sortedPayments = [...payments].sort((a, b) => (b.dueDate || '').localeCompare(a.dueDate || ''))
   const recentPayments = sortedPayments.slice(0, 10).map(p => ({

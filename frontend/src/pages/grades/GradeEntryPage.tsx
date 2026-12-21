@@ -1,3 +1,4 @@
+import { getWorkingSchoolYear } from '@/lib/school-year'
 import { useState, useRef, useEffect, useCallback } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useSearchParams } from 'react-router-dom'
@@ -212,12 +213,9 @@ export function GradeEntryPage() {
     if (!validate()) return
     setSubmitting(true)
 
-    let academicYearId: string | undefined
-    try {
-      const years = await queryEntities<any>('AcademicYear' as any)
-      const current = years?.find((y: any) => y.isCurrent)
-      academicYearId = current?.id || undefined
-    } catch { /* silent */ }
+    // Notes saisies dans l'année de travail. En modification, la note garde
+    // son année (on ne la déplace pas).
+    const academicYearId = editId ? undefined : getWorkingSchoolYear()?.id
 
     const gradeEntries = entries
       .filter((e) => e.value !== '')
@@ -231,7 +229,7 @@ export function GradeEntryPage() {
         evaluationType: evaluationType,
         periodId: periodId || undefined,
         comment: e.comment || undefined,
-        academicYearId,
+        ...(academicYearId ? { academicYearId } : {}),
         createdAt: new Date().toISOString()
       }))
 

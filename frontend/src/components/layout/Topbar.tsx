@@ -22,6 +22,7 @@ import { HamburgerMenuIcon } from '@radix-ui/react-icons'
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import { SidebarContent } from './SidebarContent'
 import { ModeToggle } from '../mode-toggle'
+import { SchoolYearSwitcher } from './SchoolYearSwitcher'
 import { useNavigate } from 'react-router-dom'
 
 interface TopbarProps {
@@ -94,6 +95,7 @@ export function Topbar({ title }: TopbarProps) {
           </SheetContent>
         </Sheet>
         <h1 className="text-lg font-semibold truncate">{title}</h1>
+        <SchoolYearSwitcher />
       </div>
 
       <div className="flex items-center gap-4">

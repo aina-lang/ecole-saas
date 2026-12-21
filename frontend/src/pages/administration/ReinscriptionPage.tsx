@@ -68,10 +68,12 @@ export function ReinscriptionPage() {
     }
   })
 
+  // Impayés de TOUTES les années : un arriéré de l'année précédente bloque
+  // la réinscription. Les inscriptions, elles, sont celles de l'année de travail.
   const { data: payments } = useQuery({
-    queryKey: ['payments'],
+    queryKey: ['payments', 'toutes-annees'],
     queryFn: async () => {
-      const items = await queryEntities<Payment>('Payment')
+      const items = await queryEntities<Payment>('Payment', { academicYear: 'all' })
       return items ?? []
     }
   })

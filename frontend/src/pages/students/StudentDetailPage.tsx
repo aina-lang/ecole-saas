@@ -52,6 +52,9 @@ import { PrinterIcon, Check as CheckIcon } from 'lucide-react'
 import { generateReceipt } from '@/lib/pdf/receipt'
 import { ExportMenu } from '@/components/ui/export-menu'
 import { exportStudentProfile } from '@/lib/export/exporters'
+import { useSchoolYear, yearIdOf, monthsOf, type SchoolYear } from '@/lib/school-year'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { CalendarRange, ChevronDown } from 'lucide-react'
 
 /** Montant en ariary, séparateur d'espace à la française : « 60 000 Ar ». */
 function ar(n: number): string {
@@ -113,10 +116,12 @@ export function StudentDetailPage() {
 
   const { periods } = usePeriods()
 
-  const { data: grades } = useQuery({
-    queryKey: ['student-grades', id],
+  // La fiche montre le parcours de l'élève : on lit toutes ses années, puis
+  // on affiche celle choisie (par défaut l'année de travail).
+  const { data: allGrades } = useQuery({
+    queryKey: ['student-grades', id, 'toutes-annees'],
     queryFn: async () => {
-      const items = await queryEntities<Grade>('Grade', { studentId: id })
+      const items = await queryEntities<Grade>('Grade', { studentId: id, academicYear: 'all' })
       return items ?? []
     },
     enabled: !!student
@@ -135,20 +140,56 @@ export function StudentDetailPage() {
     return map
   }, [subjects])
 
-  const { data: attendance } = useQuery({
-    queryKey: ['student-attendance', id],
-    queryFn: async () => queryEntities<Attendance>('Attendance', { studentId: id }),
+  const { data: allAttendance } = useQuery({
+    queryKey: ['student-attendance', id, 'toutes-annees'],
+    queryFn: async () => queryEntities<Attendance>('Attendance', { studentId: id, academicYear: 'all' }),
     enabled: !!student
   })
 
-  const { data: payments } = useQuery({
-    queryKey: ['student-payments', id],
+  const { data: allPayments } = useQuery({
+    queryKey: ['student-payments', id, 'toutes-annees'],
     queryFn: async () => {
-      const items = await queryEntities<Payment>('Payment', { studentId: id })
+      const items = await queryEntities<Payment>('Payment', { studentId: id, academicYear: 'all' })
       return items ?? []
     },
     enabled: !!student
   })
+
+  const { data: enrollments } = useQuery({
+    queryKey: ['student-enrollments', id, 'toutes-annees'],
+    queryFn: async () => queryEntities<any>('StudentEnrollment', { studentId: id, academicYear: 'all' }),
+    enabled: !!student
+  })
+
+  // ── Année affichée sur la fiche ──────────────────────────────────────────
+  const { years, working, current, isArchive } = useSchoolYear()
+  const [viewYearId, setViewYearId] = useState<string | null>(null)
+  const viewYear: SchoolYear | null = years.find((y) => y.id === viewYearId) ?? working
+
+  // Années où l'élève a laissé une trace (inscription, note, appel, paiement),
+  // plus l'année de travail ; de la plus récente à la plus ancienne.
+  const studentYears = useMemo(() => {
+    const ids = new Set<string>()
+    if (working) ids.add(working.id)
+    for (const e of enrollments ?? []) { const y = yearIdOf('StudentEnrollment', e); if (y) ids.add(y) }
+    for (const g of allGrades ?? []) { const y = yearIdOf('Grade', g); if (y) ids.add(y) }
+    for (const a of allAttendance ?? []) { const y = yearIdOf('Attendance', a); if (y) ids.add(y) }
+    for (const p of allPayments ?? []) { const y = yearIdOf('Payment', p); if (y) ids.add(y) }
+    return years.filter((y) => ids.has(y.id)).reverse()
+  }, [years, working, enrollments, allGrades, allAttendance, allPayments])
+
+  const grades = useMemo(
+    () => (allGrades ?? []).filter((g) => yearIdOf('Grade', g) === viewYear?.id),
+    [allGrades, viewYear?.id]
+  )
+  const attendance = useMemo(
+    () => (allAttendance ?? []).filter((a) => yearIdOf('Attendance', a) === viewYear?.id),
+    [allAttendance, viewYear?.id]
+  )
+  const payments = useMemo(
+    () => (allPayments ?? []).filter((p) => yearIdOf('Payment', p) === viewYear?.id),
+    [allPayments, viewYear?.id]
+  )
 
   const { data: dbFees } = useQuery({
     queryKey: ['student-fees', student?.classId],
@@ -212,7 +253,6 @@ export function StudentDetailPage() {
   const [customFeeAmount, setCustomFeeAmount] = useState('')
   const [customFeeItems, setCustomFeeItems] = useState<CustomFeeItem[]>([])
   const [selectedMonths, setSelectedMonths] = useState<string[]>([])
-  const [selectedYear, setSelectedYear] = useState(new Date().getFullYear())
 
   const savePaymentMutation = useMutation({
     mutationFn: async (data: any) => {
@@ -248,7 +288,6 @@ export function StudentDetailPage() {
       setCustomFeeName('')
       setCustomFeeAmount('')
       setSelectedMonths([])
-      setSelectedYear(new Date().getFullYear())
     }
   }, [paymentDialogOpen])
 
@@ -315,15 +354,16 @@ export function StudentDetailPage() {
     return allFees.find((f) => f.id === paymentFeeId) ?? null
   }, [paymentFeeId, allFees])
 
+  // Mois de l'écolage : ceux de l'année scolaire affichée (de la rentrée à la
+  // fin d'année), et non plus de janvier à décembre d'une année civile.
   const academicMonths = useMemo(() => {
     const monthNames = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre']
-    const months: { value: string; label: string }[] = []
-    for (let m = 0; m < 12; m++) {
-      const key = `${selectedYear}-${String(m + 1).padStart(2, '0')}`
-      months.push({ value: key, label: `${monthNames[m]} ${selectedYear}` })
-    }
-    return months
-  }, [selectedYear])
+    if (!viewYear) return []
+    return monthsOf(viewYear).map((key) => ({
+      value: key,
+      label: `${monthNames[Number(key.slice(5, 7)) - 1]} ${key.slice(0, 4)}`,
+    }))
+  }, [viewYear])
 
   /**
    * Une ligne par frais, calculée une seule fois : le récapitulatif (total dû,
@@ -337,7 +377,7 @@ export function StudentDetailPage() {
       const paidSum = feePayments.reduce((acc, p) => acc + (p.paidAmount || 0), 0)
       const isTuition = fee.feeType === 'TUITION' || fee.id === 'monthly'
       if (isTuition) {
-        const totalMonths = 12
+        const totalMonths = Math.max(1, academicMonths.length || 12)
         const noted = new Set(
           feePayments.flatMap((p) => {
             const m = p.notes?.match(/^(\d{4}-\d{2})$/)
@@ -354,15 +394,19 @@ export function StudentDetailPage() {
       const paid = Math.min(due, paidSum)
       return { fee, isTuition, totalMonths: 0, paidCount: 0, due, paid, rest: due - paid }
     })
-  }, [allFees, payments])
+  }, [allFees, payments, academicMonths.length])
 
   const paidMonthKeys = useMemo(() => {
-    const monthlyPayments = (payments ?? []).filter((p) => p.feeStructureId === 'monthly')
+    // Mois déjà payés pour le frais d'écolage choisi (et non plus le seul
+    // identifiant « monthly » : les écolages par niveau ont leur propre id).
+    const monthlyPayments = (payments ?? []).filter(
+      (p) => p.feeStructureId === (selectedFee?.id ?? 'monthly')
+    )
     return new Set(monthlyPayments.flatMap((p) => {
       const m = p.notes?.match(/^(\d{4}-\d{2})$/)
       return m ? [m[1]] : []
     }))
-  }, [payments])
+  }, [payments, selectedFee?.id])
 
   const PREDEFINED_DOC_NAMES = [
     'Acte de naissance',
@@ -441,9 +485,9 @@ export function StudentDetailPage() {
     if (selectedFee?.feeType === 'TUITION' && selectedMonths.length > 0) {
       const monthlyTuition = selectedFee.amount
       await Promise.all(selectedMonths.map((monthKey) => {
-        const dueDate = new Date()
-        dueDate.setDate(selectedFee.dueDay || 15)
-        if (dueDate < new Date()) dueDate.setMonth(dueDate.getMonth() + 1)
+        // Échéance : le jour d'échéance du mois payé (et non un mois après aujourd'hui).
+        const dueDay = String(Math.min(28, Math.max(1, selectedFee.dueDay || 15))).padStart(2, '0')
+        const dueDate = new Date(`${monthKey}-${dueDay}T12:00:00`)
         // Suffixe dérivé de l'UUID du paiement : deux postes hors ligne ne
         // peuvent pas émettre le même numéro de reçu (unicité par tenant
         // imposée en base).
@@ -461,6 +505,9 @@ export function StudentDetailPage() {
           receiptNumber: `REC-${Date.now()}-${paymentId.slice(0, 6).toUpperCase()}`,
           paidAt: new Date().toISOString(),
           notes: monthKey,
+          // Le paiement appartient à l'année des mois réglés, même payé plus
+          // tard (arriéré de l'année précédente).
+          academicYearId: viewYear?.id,
         })
       }))
       queryClient.invalidateQueries({ queryKey: ['student-payments', id] })
@@ -472,7 +519,6 @@ export function StudentDetailPage() {
       setCustomFeeName('')
       setCustomFeeAmount('')
       setSelectedMonths([])
-      setSelectedYear(new Date().getFullYear())
       toast.success(`${selectedMonths.length} mois payés`)
       return
     }
@@ -492,7 +538,7 @@ export function StudentDetailPage() {
         )
       }
     } else if (selectedFee?.feeType === 'ANNUAL') {
-      notes = `Année: ${new Date().getFullYear()}`
+      notes = viewYear ? `Année scolaire ${viewYear.label}` : `Année: ${new Date().getFullYear()}`
     }
     const dueDate = new Date()
     dueDate.setDate(selectedFee?.dueDay || 15)
@@ -511,6 +557,7 @@ export function StudentDetailPage() {
       receiptNumber: `REC-${Date.now()}-${paymentId.slice(0, 6).toUpperCase()}`,
       paidAt: new Date().toISOString(),
       notes,
+      academicYearId: viewYear?.id,
     } as any)
   }
 
@@ -630,13 +677,29 @@ export function StudentDetailPage() {
       />
 
       <Tabs defaultValue="infos">
-        <TabsList>
-          <TabsTrigger value="infos">Infos</TabsTrigger>
-          <TabsTrigger value="grades">Notes</TabsTrigger>
-          <TabsTrigger value="attendance">Présences</TabsTrigger>
-          <TabsTrigger value="payments">Paiements</TabsTrigger>
-          <TabsTrigger value="documents">Documents</TabsTrigger>
-        </TabsList>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <TabsList>
+            <TabsTrigger value="infos">Infos</TabsTrigger>
+            <TabsTrigger value="grades">Notes</TabsTrigger>
+            <TabsTrigger value="attendance">Présences</TabsTrigger>
+            <TabsTrigger value="payments">Paiements</TabsTrigger>
+            <TabsTrigger value="documents">Documents</TabsTrigger>
+          </TabsList>
+          {viewYear && (
+            <StudentYearPicker
+              years={studentYears}
+              value={viewYear}
+              current={current}
+              classOf={(y) => {
+                const e = (enrollments ?? []).find((en: any) => yearIdOf('StudentEnrollment', en) === y.id)
+                const cid = e?.classId ?? (y.id === current?.id ? student?.classId : null)
+                return classes?.find((c: any) => c.id === cid)?.name ?? null
+              }}
+              onChange={(y) => setViewYearId(y.id)}
+              disabled={isArchive}
+            />
+          )}
+        </div>
 
         <TabsContent value="infos" className="space-y-4 mt-4">
           <Card>
@@ -1032,20 +1095,7 @@ export function StudentDetailPage() {
                       )}
                       {selectedFee?.feeType === 'TUITION' && academicMonths.length > 0 && (
                         <div className="space-y-2 mt-2">
-                          <div className="flex items-center gap-2">
-                            <label className="text-sm font-medium">Année</label>
-                            <Input
-                              type="number"
-                              value={selectedYear}
-                              onChange={(e) => {
-                                const y = parseInt(e.target.value) || new Date().getFullYear()
-                                setSelectedYear(y)
-                              }}
-                              className="w-24 h-8 text-sm"
-                              min={2000}
-                              max={2100}
-                            />
-                          </div>
+                          <p className="text-xs text-muted-foreground">Année scolaire {viewYear?.label}</p>
                           <label className="text-sm font-medium">Mois à payer</label>
                           <div className="grid grid-cols-2 gap-1 max-h-40 overflow-y-auto border rounded-md p-2">
                             {academicMonths.map((m) => {
@@ -1347,5 +1397,69 @@ export function StudentDetailPage() {
         </TabsContent>
       </Tabs>
     </div>
+  )
+}
+
+/**
+ * Parcours de l'élève : choix de l'année affichée sur la fiche (notes,
+ * présences, paiements). Par défaut l'année de travail ; en consultation
+ * d'archive, l'année choisie en haut de l'écran.
+ */
+function StudentYearPicker({
+  years,
+  value,
+  current,
+  classOf,
+  onChange,
+  disabled,
+}: {
+  years: SchoolYear[]
+  value: SchoolYear
+  current: SchoolYear | null
+  classOf: (y: SchoolYear) => string | null
+  onChange: (y: SchoolYear) => void
+  disabled?: boolean
+}): JSX.Element {
+  const cls = classOf(value)
+  const label = (
+    <>
+      <CalendarRange className="h-4 w-4" />
+      <span className="tabular-nums">{value.label}</span>
+      {cls && <span className="font-normal text-muted-foreground">· {cls}</span>}
+    </>
+  )
+  if (disabled || years.length <= 1) {
+    return (
+      <span className="inline-flex h-9 items-center gap-2 rounded-xl px-3 text-sm font-medium text-foreground/80">
+        {label}
+      </span>
+    )
+  }
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          className="inline-flex h-9 items-center gap-2 rounded-xl px-3 text-sm font-medium transition-colors hover:bg-primary/[0.07]"
+          title="Année affichée sur la fiche"
+        >
+          {label}
+          <ChevronDown className="h-3.5 w-3.5 opacity-60" />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-64 p-1.5">
+        {years.map((y) => (
+          <DropdownMenuItem key={y.id} onSelect={() => onChange(y)} className="flex items-center justify-between gap-2 rounded-lg px-2 py-2">
+            <span>
+              <span className={y.id === value.id ? 'font-semibold text-primary' : 'font-medium'}>{y.label}</span>
+              {classOf(y) && <span className="ml-1.5 text-xs text-muted-foreground">{classOf(y)}</span>}
+            </span>
+            {y.id === current?.id && (
+              <span className="rounded-full bg-success/10 px-2 py-0.5 text-[10px] font-semibold text-success">En cours</span>
+            )}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }

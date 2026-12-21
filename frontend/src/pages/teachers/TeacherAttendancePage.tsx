@@ -1,3 +1,4 @@
+import { referenceDay, useSchoolYear } from '@/lib/school-year'
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -30,9 +31,11 @@ const statusLabels: Record<string, string> = {
 }
 
 export function TeacherAttendancePage() {
-  const [date, setDate] = useState(new Date().toISOString().split('T')[0])
+  // Jour par défaut : aujourd'hui (heure locale), ou le dernier jour de l'année consultée.
+  const { working } = useSchoolYear()
+  const [date, setDate] = useState(() => referenceDay())
   const queryClient = useQueryClient()
-  const today = new Date().toISOString().split('T')[0]
+  const today = referenceDay(working)
 
   const { data: teachersRaw, refetch: refetchTeachers } = useLocalQuery<Teacher>('Teacher')
 
@@ -151,7 +154,8 @@ export function TeacherAttendancePage() {
                 }
               }}
               className="w-[180px]"
-              max={new Date(today)}
+              max={new Date(`${today}T23:59:59`)}
+              min={working ? new Date(`${working.start}T00:00:00`) : undefined}
             />
           </>
         }

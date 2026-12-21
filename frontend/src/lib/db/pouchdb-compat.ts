@@ -8,6 +8,16 @@ import {
 import { getTenantId } from './token-cache'
 import { isReadOnly } from '../billing-status'
 import { trustedNowIso } from '../trusted-clock'
+import {
+  isYearScoped,
+  ensureSchoolYears,
+  reloadSchoolYears,
+  getWorkingSchoolYear,
+  getCurrentSchoolYear,
+  findSchoolYear,
+  isArchiveMode,
+  yearIdOf,
+} from '../school-year'
 
 /** Résout le tenantId courant depuis la mémoire (token-cache) ou localStorage. */
 function getCurrentTenantId(): string | null {
@@ -21,7 +31,28 @@ function assertWritable(): void {
   if (isReadOnly()) {
     throw new Error(READ_ONLY_MESSAGE)
   }
+  // Année passée : consultation seulement. On revient à l'année en cours
+  // (bandeau ou sélecteur d'année) pour modifier quoi que ce soit.
+  if (isArchiveMode()) {
+    const year = getWorkingSchoolYear()
+    throw new Error(
+      `Année ${year?.label ?? 'passée'} en consultation : revenez à l'année en cours pour modifier les données.`
+    )
+  }
 }
+
+/** Valeur vide ('' ou undefined) ramenée à null, pour comparer des classes. */
+function orNull(v: unknown): string | null {
+  return v === undefined || v === null || v === '' ? null : String(v)
+}
+
+/**
+ * Filtre `academicYear` accepté par queryEntities :
+ *   - absent : l'année de travail (automatique) ;
+ *   - un identifiant d'année : cette année-là ;
+ *   - 'all' : toutes les années (écrans qui comparent ou parcourent les années).
+ */
+export type AcademicYearScope = string | 'all' | undefined
 
 function getCurrentUser(): { id: string; name: string; email: string } | null {
   try {
@@ -113,6 +144,7 @@ export async function enrichTeachers(teachers: any[]): Promise<any[]> {
 
 export async function queryEntities<T = any>(entityType: EntityType, filters?: Record<string, any>): Promise<T[]> {
   let results = await getAllDocuments(entityType)
+  const scope: AcademicYearScope = filters?.academicYear
 
   // (#7) Filtre de garde : on ne renvoie que les docs du tenant courant.
   // La DB est déjà isolée par tenant (nom incluant le tenantId), mais si un
@@ -121,6 +153,25 @@ export async function queryEntities<T = any>(entityType: EntityType, filters?: R
   const guardTenantId = getCurrentTenantId()
   if (guardTenantId) {
     results = results.filter((doc: any) => !doc.tenantId || doc.tenantId === guardTenantId)
+  }
+
+  // Année scolaire. Les données de l'année (notes, présences, paiements…)
+  // sont limitées à l'année de travail ; les élèves d'une année passée sont
+  // ceux qui y étaient inscrits, avec la classe de cette année-là.
+  if (scope !== 'all' && (isYearScoped(entityType) || entityType === 'Student')) {
+    await ensureSchoolYears()
+    const target = scope ? findSchoolYear(scope) : getWorkingSchoolYear()
+    if (target && isYearScoped(entityType)) {
+      results = results.filter((doc: any) => yearIdOf(entityType, doc) === target.id)
+    } else if (target && entityType === 'Student' && target.id !== getCurrentSchoolYear()?.id) {
+      const enrollments = (await getAllDocuments('StudentEnrollment')).filter(
+        (e: any) => !e.deletedAt && yearIdOf('StudentEnrollment', e) === target.id
+      )
+      const byStudent = new Map(enrollments.map((e: any) => [e.studentId, e]))
+      results = results
+        .filter((st: any) => byStudent.has(st.id))
+        .map((st: any) => ({ ...st, classId: orNull(byStudent.get(st.id)?.classId) }))
+    }
   }
 
   if (filters) {
@@ -140,7 +191,7 @@ export async function queryEntities<T = any>(entityType: EntityType, filters?: R
         continue
       }
 
-      if (key === 'page' || key === 'pageSize') continue
+      if (key === 'page' || key === 'pageSize' || key === 'academicYear') continue
 
       if (key === 'sortBy' || key === 'sort_by' || key === 'sort') {
         const sortKey = (filters as any).sortBy || (filters as any).sort_by || (filters as any).sort
@@ -187,8 +238,19 @@ export async function getEntityById<T = any>(entityType: EntityType, id: string)
   return doc as T | null
 }
 
-export async function saveEntity(entityType: EntityType, data: any, retries = 3): Promise<any> {
+export interface SaveOptions {
+  /** Écriture interne : pas de règle de cohérence en cascade (évite les boucles). */
+  skipHooks?: boolean
+}
+
+export async function saveEntity(
+  entityType: EntityType,
+  input: any,
+  retries = 3,
+  options: SaveOptions = {}
+): Promise<any> {
   if (entityType !== 'AuditLog') assertWritable()
+  let data: any = input
   const id = data._id || data.id || crypto.randomUUID()
 
   const tenantId = data.tenantId || getCurrentTenantId()
@@ -204,6 +266,21 @@ export async function saveEntity(entityType: EntityType, data: any, retries = 3)
     existingRev = existingDoc._rev
   } catch { }
   db.close()
+
+  // Toute donnée de l'année porte son année dès l'écriture : celle de sa date
+  // (jour de l'appel, de paiement…), sinon l'année de travail. Le libellé
+  // accompagne l'identifiant : le serveur s'en sert si les identifiants
+  // d'année diffèrent d'un poste à l'autre.
+  if (isYearScoped(entityType)) {
+    await ensureSchoolYears()
+    const probe = { ...(existingDoc ?? {}), ...data }
+    let year = findSchoolYear(probe.academicYearId)
+    if (!year && !probe.academicYearId) {
+      year = findSchoolYear(yearIdOf(entityType, probe)) ?? getWorkingSchoolYear()
+      if (year) data = { ...data, academicYearId: year.id }
+    }
+    if (year && probe.academicYearLabel !== year.label) data = { ...data, academicYearLabel: year.label }
+  }
 
   // Fusion avec le document existant : beaucoup d'appelants passent un patch
   // partiel ({ id, isActive }...) — sans fusion, le put remplacerait le
@@ -266,7 +343,85 @@ export async function saveEntity(entityType: EntityType, data: any, retries = 3)
     }).catch(() => {})
   }
 
+  if (!options.skipHooks) {
+    await applyYearRules(entityType, doc, existingDoc, data)
+  }
+
   return { ...doc, _rev: response.rev }
+}
+
+/**
+ * Règles de cohérence liées à l'année, appliquées après chaque écriture :
+ *
+ * - Une année créée ou modifiée : la liste des années est relue.
+ * - La classe d'un élève (fiche élève, page Classe) et son inscription de
+ *   l'année en cours (répartition, rentrée) disent la même chose : changer
+ *   l'une met l'autre à jour. Avant, la répartition des classes ne touchait
+ *   pas la fiche élève, et inversement. L'inscription garde ainsi l'historique :
+ *   l'année suivante, on saura dans quelle classe était l'élève.
+ */
+async function applyYearRules(entityType: EntityType, saved: any, before: any, patch: any): Promise<void> {
+  try {
+    if (entityType === 'AcademicYear') {
+      await reloadSchoolYears()
+      return
+    }
+
+    if (entityType === 'Student' && 'classId' in patch) {
+      const classId = orNull(saved.classId)
+      if (before && orNull(before.classId) === classId) return
+      const current = getCurrentSchoolYear()
+      if (!current) return
+      const studentId = String(saved._id ?? saved.id)
+      const enrollment = (await getAllDocuments('StudentEnrollment')).find(
+        (e: any) => e.studentId === studentId && !e.deletedAt && yearIdOf('StudentEnrollment', e) === current.id
+      )
+      const cls = classId ? await getDocument('Class', classId) : null
+      const levelId = orNull(cls?.levelId)
+      if (enrollment) {
+        if (orNull(enrollment.classId) === classId && (!levelId || enrollment.levelId === levelId)) return
+        await saveEntity(
+          'StudentEnrollment',
+          { id: enrollment.id, classId, ...(levelId ? { levelId } : {}) },
+          3,
+          { skipHooks: true }
+        )
+      } else if (classId && levelId) {
+        // Le niveau est obligatoire côté serveur : sans niveau connu pour la
+        // classe, on ne crée pas d'inscription bancale.
+        await saveEntity(
+          'StudentEnrollment',
+          {
+            id: crypto.randomUUID(),
+            studentId,
+            academicYearId: current.id,
+            academicYearLabel: current.label,
+            levelId,
+            classId,
+            reinscriptionStatus: 'INSCRIT_ACTIF',
+          },
+          3,
+          { skipHooks: true }
+        )
+      }
+      return
+    }
+
+    if (entityType === 'StudentEnrollment' && 'classId' in patch && saved.studentId) {
+      const classId = orNull(saved.classId)
+      if (before && orNull(before.classId) === classId) return
+      const current = getCurrentSchoolYear()
+      if (!current || yearIdOf('StudentEnrollment', saved) !== current.id) return
+      const student = await getDocument('Student', saved.studentId)
+      if (student && orNull(student.classId) !== classId) {
+        await saveEntity('Student', { id: saved.studentId, classId }, 3, { skipHooks: true })
+      }
+    }
+  } catch (err) {
+    // La donnée principale est enregistrée ; la mise en cohérence sera
+    // refaite à la prochaine modification. On le signale sans bloquer.
+    console.warn(`[année scolaire] cohérence non appliquée après ${entityType}`, err)
+  }
 }
 
 export async function deleteEntity(entityType: EntityType, id: string): Promise<boolean> {

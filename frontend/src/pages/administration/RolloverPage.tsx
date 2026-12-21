@@ -1,37 +1,52 @@
-import { useState, useMemo } from 'react'
+import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
+import { create } from 'zustand'
 import { queryEntities, saveEntity } from '@/lib/db/pouchdb-compat'
-import { setTenantSetting } from '@/lib/tenant-settings'
-import type { Student, Level, AcademicYear, StudentEnrollment } from '@/types'
+import { getTenantSetting, setTenantSetting } from '@/lib/tenant-settings'
+import type { Student, Level, StudentEnrollment } from '@/types'
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
 import { PageHeader, InfoGrid, EmptyState } from '@/components/layout/page'
 import { Button } from '@/components/ui/button'
-import { cn } from '@/lib/utils'
+import { cn, formatDate } from '@/lib/utils'
 import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert'
 import { Progress } from '@/components/ui/progress'
+import { useSchoolYear, yearIdOf, getSchoolYears, type SchoolYear } from '@/lib/school-year'
+
+/**
+ * État de la rentrée, hors du composant : passer à la nouvelle année change
+ * l'année de travail, donc remonte l'écran ; la progression et le résumé
+ * doivent survivre à ce remontage.
+ */
+const useRolloverRun = create<{
+  running: boolean
+  progress: number
+  maxProgress: number
+  summary: { admis: number; redoublants: number; exclus: number; label: string } | null
+  error: string | null
+}>(() => ({ running: false, progress: 0, maxProgress: 0, summary: null, error: null }))
+
+/** Même jour, n années plus tard (29 février → 28 si besoin). */
+function shiftDay(day: string, years = 1): string {
+  const out = `${Number(day.slice(0, 4)) + years}${day.slice(4, 10)}`
+  return out.slice(5, 10) === '02-29' ? `${out.slice(0, 4)}-02-28` : out
+}
+
+/** Libellé de l'année suivante : « 2026-2027 » → « 2027-2028 ». */
+function nextLabel(year: SchoolYear): string {
+  const m = year.label.match(/^(\d{4})\s*[-/]\s*(\d{4})$/)
+  if (m) return `${Number(m[1]) + 1}-${Number(m[2]) + 1}`
+  const y = Number(year.start.slice(0, 4))
+  return `${y + 1}-${y + 2}`
+}
 
 export function RolloverPage() {
-  const [running, setRunning] = useState(false)
-  const [progress, setProgress] = useState(0)
-  const [maxProgress, setMaxProgress] = useState(0)
-  const [summary, setSummary] = useState<{
-    admis: number
-    redoublants: number
-    exclus: number
-  } | null>(null)
-  const [error, setError] = useState<string | null>(null)
-
-  const { data: currentYear, isLoading: yearLoading } = useQuery({
-    queryKey: ['academic-year'],
-    queryFn: async () => {
-      const years = await queryEntities<AcademicYear>('AcademicYear' as any)
-      return years?.find((y) => y.isCurrent) ?? null
-    },
-  })
+  const { running, progress, maxProgress, summary, error } = useRolloverRun()
+  const { current: currentYear, loaded: yearsLoaded } = useSchoolYear()
+  const yearLoading = !yearsLoaded
 
   const { data: students = [] } = useQuery({
-    queryKey: ['students'],
+    queryKey: ['students', 'rentree'],
     queryFn: () => queryEntities<Student>('Student'),
   })
 
@@ -41,17 +56,15 @@ export function RolloverPage() {
   })
 
   const { data: enrollments = [] } = useQuery({
-    queryKey: ['enrollments'],
-    queryFn: () =>
-      queryEntities<StudentEnrollment>('StudentEnrollment' as any),
+    queryKey: ['enrollments', 'toutes-annees'],
+    queryFn: () => queryEntities<StudentEnrollment>('StudentEnrollment' as any, { academicYear: 'all' }),
   })
 
   const currentEnrollments = useMemo(
     () =>
       currentYear
         ? enrollments.filter(
-            (e) =>
-              e.academicYearId === currentYear.id && e.promotionDecision,
+            (e) => yearIdOf('StudentEnrollment', e) === currentYear.id && e.promotionDecision,
           )
         : [],
     [enrollments, currentYear],
@@ -59,130 +72,117 @@ export function RolloverPage() {
 
   const stats = useMemo(
     () => ({
-      admis: currentEnrollments.filter(
-        (e) => e.promotionDecision === 'ADMIS',
-      ).length,
-      redoublants: currentEnrollments.filter(
-        (e) => e.promotionDecision === 'REDOUBLANT',
-      ).length,
-      exclus: currentEnrollments.filter(
-        (e) => e.promotionDecision === 'EXCLU',
-      ).length,
+      admis: currentEnrollments.filter((e) => e.promotionDecision === 'ADMIS').length,
+      redoublants: currentEnrollments.filter((e) => e.promotionDecision === 'REDOUBLANT').length,
+      exclus: currentEnrollments.filter((e) => e.promotionDecision === 'EXCLU').length,
     }),
     [currentEnrollments],
   )
 
+  /**
+   * Clôture de l'année en cours et préparation de la suivante, dans un ordre
+   * qui ne laisse jamais l'établissement dans un état bancal :
+   *   1. inscriptions de la nouvelle année (niveau suivant, redoublement,
+   *      exclusion), sans doublon si la rentrée est relancée ;
+   *   2. la nouvelle année devient l'année en cours, l'ancienne est archivée
+   *      (une seule année en cours) ; trimestres et vacances reconduits ;
+   *   3. les élèves attendent leur nouvelle classe (répartition) : l'ancienne
+   *      reste dans l'historique de l'année archivée.
+   */
   const handleRollover = async () => {
-    // L'écran ne s'affiche pas sans année courante (garde plus bas), mais le
-    // compilateur ne relie pas les deux : garde explicite avant d'y toucher.
     if (!currentYear) return
-    setRunning(true)
-    setError(null)
-    setSummary(null)
-    setProgress(0)
+    const old = currentYear
+    const set = useRolloverRun.setState
+    set({ running: true, error: null, summary: null, progress: 0 })
 
     try {
-      const label = currentYear.label || (currentYear as any).name || ''
-      const [startStr, endStr] = label.split('-')
-      const startYear = parseInt(startStr, 10)
-      const endYear = parseInt(endStr, 10)
-      const newYearId = crypto.randomUUID()
+      const label = nextLabel(old)
+      const existing = getSchoolYears().find((y) => y.label === label)
+      const newYearId = existing?.id ?? crypto.randomUUID()
+      const newStart = shiftDay(old.start)
+      const newEnd = shiftDay(old.end)
 
-      const total =
-        currentEnrollments.length + 1
-      setMaxProgress(total)
+      const alreadyEnrolled = new Set(
+        enrollments
+          .filter((e) => existing && yearIdOf('StudentEnrollment', e) === existing.id)
+          .map((e) => e.studentId),
+      )
+      const todo = currentEnrollments.filter((e) => !alreadyEnrolled.has(e.studentId))
+      set({ maxProgress: todo.length + 2 + todo.length })
       let step = 0
+      const now = new Date().toISOString()
 
-      for (const enrollment of currentEnrollments) {
-        const student = students.find(
-          (s) => s.id === enrollment.studentId,
-        )
-
-        if (enrollment.promotionDecision === 'ADMIS') {
-          const level = levels.find(
-            (l) => l.id === enrollment.levelId,
-          )
-          const nextLevelId = level?.nextLevelId || enrollment.levelId
-
-          await saveEntity('StudentEnrollment' as any, {
-            id: crypto.randomUUID(),
-            studentId: enrollment.studentId,
-            academicYearId: newYearId,
-            levelId: nextLevelId,
-            classId: null,
-            reinscriptionStatus: 'PRE_INSCRIT',
-            createdAt: new Date().toISOString(),
-            updatedAt: new Date().toISOString(),
-          })
-
-          if (student) {
-            await saveEntity('Student', {
-              ...student,
-              classId: '',
-            })
-          }
-        } else if (enrollment.promotionDecision === 'REDOUBLANT') {
-          await saveEntity('StudentEnrollment' as any, {
-            id: crypto.randomUUID(),
-            studentId: enrollment.studentId,
-            academicYearId: newYearId,
-            levelId: enrollment.levelId,
-            classId: null,
-            reinscriptionStatus: 'PRE_INSCRIT',
-            createdAt: new Date().toISOString(),
-            updatedAt: new Date().toISOString(),
-          })
-        } else if (enrollment.promotionDecision === 'EXCLU') {
-          await saveEntity('StudentEnrollment' as any, {
-            id: crypto.randomUUID(),
-            studentId: enrollment.studentId,
-            academicYearId: newYearId,
-            levelId: enrollment.levelId,
-            classId: null,
-            promotionDecision: 'EXCLU',
-            reinscriptionStatus: 'BLOQUE',
-            createdAt: new Date().toISOString(),
-            updatedAt: new Date().toISOString(),
-          })
-        }
-
-        step++
-        setProgress(step)
+      // 1. Inscriptions de la nouvelle année
+      for (const enrollment of todo) {
+        const decision = enrollment.promotionDecision
+        const level = levels.find((l) => l.id === enrollment.levelId)
+        await saveEntity('StudentEnrollment' as any, {
+          id: crypto.randomUUID(),
+          studentId: enrollment.studentId,
+          academicYearId: newYearId,
+          academicYearLabel: label,
+          levelId: decision === 'ADMIS' ? level?.nextLevelId || enrollment.levelId : enrollment.levelId,
+          classId: null,
+          ...(decision === 'EXCLU' ? { promotionDecision: 'EXCLU' } : {}),
+          reinscriptionStatus: decision === 'EXCLU' ? 'BLOQUE' : 'PRE_INSCRIT',
+          createdAt: now,
+          updatedAt: now,
+        })
+        set({ progress: ++step })
       }
 
-      const yearLabel = `${startYear + 1}-${endYear + 1}`
-      const yearStartDate = `${startYear + 1}-09-01`
-      const yearEndDate = `${endYear + 1}-08-31`
-      const newYear = {
-        id: newYearId,
-        label: yearLabel,
-        startDate: yearStartDate,
-        endDate: yearEndDate,
-        isCurrent: true,
-      }
-      // Même forme que SettingsPage.tsx/OnboardingPage.tsx (name, pas label) —
-      // c'est ce que academicForm/usePeriods relisent.
+      // 2. Nouvelle année en cours, ancienne archivée, calendrier reconduit
+      const rawConfig = await getTenantSetting('academic_year')
+      const config = rawConfig ? JSON.parse(rawConfig) : {}
+      const shiftList = (list: any[] | undefined): any[] =>
+        (list ?? []).map((item) => ({
+          ...item,
+          startDate: item.startDate ? shiftDay(String(item.startDate)) : item.startDate,
+          endDate: item.endDate ? shiftDay(String(item.endDate)) : item.endDate,
+        }))
       await setTenantSetting(
         'academic_year',
-        JSON.stringify({ name: yearLabel, startDate: yearStartDate, endDate: yearEndDate }),
+        JSON.stringify({
+          ...config,
+          name: label,
+          startDate: newStart,
+          endDate: newEnd,
+          periods: shiftList(config.periods),
+          holidays: shiftList(config.holidays),
+        }),
       )
-      await saveEntity('AcademicYear' as any, newYear)
-
-      step++
-      setProgress(step)
-      setSummary({
-        admis: stats.admis,
-        redoublants: stats.redoublants,
-        exclus: stats.exclus,
+      const studentsToReset = students.filter((s) => todo.some((e) => e.studentId === s.id) && s.classId)
+      await saveEntity('AcademicYear' as any, {
+        id: newYearId,
+        label,
+        startDate: newStart,
+        endDate: newEnd,
+        isCurrent: true,
       })
-      toast.success('Rentrée préparée avec succès')
+      for (const alias of old.aliases) {
+        await saveEntity('AcademicYear' as any, { id: alias, isCurrent: false })
+      }
+      set({ progress: (step += 2) })
+
+      // 3. Élèves en attente de répartition (l'historique garde l'ancienne classe)
+      for (const student of studentsToReset) {
+        await saveEntity('Student', { id: student.id, classId: null }, 3, { skipHooks: true })
+        set({ progress: ++step })
+      }
+
+      set({ summary: { ...stats, label }, progress: maxOf(step) })
+      toast.success(`Rentrée ${label} préparée`)
     } catch (err: any) {
       const msg = err?.message || 'Une erreur est survenue'
-      setError(msg)
+      set({ error: msg })
       toast.error(msg)
     } finally {
-      setRunning(false)
+      set({ running: false })
     }
+  }
+
+  function maxOf(step: number): number {
+    return Math.max(step, useRolloverRun.getState().maxProgress)
   }
 
   if (yearLoading) {
@@ -238,9 +238,9 @@ export function RolloverPage() {
           <InfoGrid
             columns={3}
             items={[
-              { label: 'Libellé', value: currentYear.label || (currentYear as any).name },
-              { label: 'Début', value: currentYear.startDate },
-              { label: 'Fin', value: currentYear.endDate },
+              { label: 'Libellé', value: currentYear.label },
+              { label: 'Début', value: formatDate(currentYear.start) },
+              { label: 'Fin', value: formatDate(currentYear.end) },
             ]}
           />
         </CardContent>
@@ -285,10 +285,12 @@ export function RolloverPage() {
 
       {summary && (
         <Alert>
-          <AlertTitle>Rentrée préparée</AlertTitle>
+          <AlertTitle>Rentrée {summary.label} préparée</AlertTitle>
           <AlertDescription>
             {summary.admis} admis, {summary.redoublants} redoublants,{' '}
-            {summary.exclus} exclus
+            {summary.exclus} exclus. L'année précédente est archivée : elle reste
+            consultable depuis le sélecteur d'année. Prochaine étape : répartir
+            les élèves dans les classes.
           </AlertDescription>
         </Alert>
       )}

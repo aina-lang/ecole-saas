@@ -1,3 +1,4 @@
+import { referenceDay, useSchoolYear } from '@/lib/school-year'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { useAuthStore } from '@/stores/auth-store'
@@ -33,6 +34,7 @@ const initials = (s?: Student | null) =>
 
 export function DashboardPage() {
   const user = useAuthStore((s) => s.user)
+  const { isArchive } = useSchoolYear()
 
   const { data: counts, isLoading } = useQuery({
     queryKey: ['dashboard-counts', 2],
@@ -49,8 +51,10 @@ export function DashboardPage() {
       const isPresent = (a: any) => String(a.status ?? '').toLowerCase() === 'present'
       // Taux sur les 30 derniers jours (pas sur tout l'historique) ; « aujourd'hui »
       // en heure locale, pas en UTC (sinon la veille jusqu'à 3 h à Madagascar).
-      const today = format(new Date(), 'yyyy-MM-dd')
-      const since = format(new Date(Date.now() - 30 * 86_400_000), 'yyyy-MM-dd')
+      // Ancré dans l'année affichée : aujourd'hui, ou le dernier jour d'une
+      // année consultée en archive.
+      const today = referenceDay()
+      const since = format(new Date(new Date(`${today}T12:00:00`).getTime() - 30 * 86_400_000), 'yyyy-MM-dd')
       const recentList = attendanceList.filter((a: { date?: string }) => String(a.date ?? '').slice(0, 10) >= since)
       const presentDays = recentList.filter(isPresent).length
       const attendanceRate = recentList.length > 0 ? Math.round((presentDays / recentList.length) * 100) : null
@@ -165,10 +169,10 @@ export function DashboardPage() {
       hint: !counts
         ? ''
         : counts.todayRate != null
-          ? `Sur 30 jours · aujourd'hui ${counts.todayRate} % (${counts.todayCount} appels)`
+          ? `Sur 30 jours · ${isArchive ? 'dernier jour' : "aujourd'hui"} ${counts.todayRate} % (${counts.todayCount} appels)`
           : counts.recentCount > 0
-            ? "Sur 30 jours · pas encore d'appel aujourd'hui"
-            : 'Aucun appel ces 30 derniers jours',
+            ? isArchive ? "Sur les 30 derniers jours de l'année" : "Sur 30 jours · pas encore d'appel aujourd'hui"
+            : isArchive ? "Aucun appel sur les 30 derniers jours de l'année" : 'Aucun appel ces 30 derniers jours',
       icon: ClipboardCheck,
       tone: 'bg-secondary text-secondary-foreground',
       to: '/attendance',

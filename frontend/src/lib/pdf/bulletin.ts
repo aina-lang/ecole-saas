@@ -1,3 +1,4 @@
+import { getWorkingSchoolYear } from '@/lib/school-year'
 import { printPdf } from '@/lib/print-pdf'
 import { getSchoolSettings } from '@/lib/school-settings'
 import { fetchAsDataUrl } from '@/lib/image-utils'
@@ -63,11 +64,15 @@ async function collectBulletinData(classId: string): Promise<BulletinData> {
     getTenantSetting('academic_year'),
   ])
 
-  let yearLabel = `${new Date().getFullYear()}-${new Date().getFullYear() + 1}`
-  try {
-    const parsed = yearRaw ? JSON.parse(yearRaw) : null
-    if (parsed?.name) yearLabel = parsed.name
-  } catch { /* réglage absent/illisible : année par défaut */ }
+  // Bulletin de l'année affichée (notes et élèves de la classe sont déjà
+  // ceux de cette année) ; à défaut, le réglage d'année de l'établissement.
+  let yearLabel = getWorkingSchoolYear()?.label ?? `${new Date().getFullYear()}-${new Date().getFullYear() + 1}`
+  if (!getWorkingSchoolYear()) {
+    try {
+      const parsed = yearRaw ? JSON.parse(yearRaw) : null
+      if (parsed?.name) yearLabel = parsed.name
+    } catch { /* réglage absent/illisible : année par défaut */ }
+  }
 
   const subjectName = new Map<string, string>(subjects.map((s: any) => [s.id, s.name]))
   const gradesByStudent = new Map<string, any[]>()

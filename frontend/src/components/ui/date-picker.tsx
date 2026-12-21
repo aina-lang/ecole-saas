@@ -21,6 +21,8 @@ interface DatePickerProps {
   className?: string
   disabled?: boolean
   max?: Date
+  /** Premier jour sélectionnable (ex. rentrée de l'année affichée). */
+  min?: Date
 }
 
 export function DatePicker({
@@ -30,6 +32,7 @@ export function DatePicker({
   className,
   disabled,
   max,
+  min,
 }: DatePickerProps) {
   const date = React.useMemo(() => {
     if (!value) return undefined
@@ -64,7 +67,7 @@ export function DatePicker({
           onSelect={onChange}
           initialFocus
           locale={fr}
-          disabled={(day) => max ? day > max : false}
+          disabled={(day) => (max ? day > max : false) || (min ? day < min : false)}
         />
       </PopoverContent>
     </Popover>
