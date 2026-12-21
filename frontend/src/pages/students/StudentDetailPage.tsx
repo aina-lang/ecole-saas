@@ -552,9 +552,9 @@ export function StudentDetailPage() {
             src={student.photoUrl}
             alt={student.firstName}
             initials={initials}
-            className="h-28 w-28 ring-4 ring-background shadow-md"
+            className="h-20 w-20 rounded-3xl"
             entityId={student.id}
-            fallbackClassName="text-3xl"
+            fallbackClassName="rounded-3xl text-2xl"
           />
         }
         title={`${student.firstName ?? ''} ${student.lastName}`.trim()}
@@ -562,19 +562,19 @@ export function StudentDetailPage() {
         badges={<Badge variant={status.variant}>{status.label}</Badge>}
         meta={
           <>
-            <span className="inline-flex items-center gap-1.5 rounded-md bg-muted px-2 py-1 font-mono text-xs text-foreground">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/70 px-2.5 py-1 font-mono text-xs text-foreground dark:bg-white/5">
               {student.registrationNumber || 'Sans matricule'}
             </span>
             {className ? (
               <button
                 type="button"
                 onClick={() => (student.classId ? navigate(`/classes/${student.classId}`) : undefined)}
-                className="inline-flex items-center gap-1.5 rounded-md bg-primary/10 px-2 py-1 text-xs font-medium text-primary hover:bg-primary/15"
+                className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary hover:bg-primary/15"
               >
                 Classe {className}
               </button>
             ) : (
-              <span className="inline-flex items-center rounded-md bg-amber-100 px-2 py-1 text-xs font-medium text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">
+              <span className="inline-flex items-center rounded-full bg-amber-100 px-2.5 py-1 text-xs font-medium text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">
                 Non affecté à une classe
               </span>
             )}

@@ -14,9 +14,9 @@ const TabsList = React.forwardRef<
   <TabsPrimitive.List
     ref={ref}
     className={cn(
-      // Onglets « soulignés » : une barre de navigation à trait de base, l'onglet
-      // actif est marqué par un indicateur couleur primaire sous le libellé.
-      'flex min-h-11 w-full flex-wrap items-end justify-start gap-1 border-b border-border text-muted-foreground',
+      // Onglets en pastilles : un rail translucide, l'onglet actif est une
+      // pastille blanche au texte lagon. Ni trait ni ombre.
+      'inline-flex flex-wrap items-center gap-1 rounded-2xl bg-white/55 p-1 text-muted-foreground backdrop-blur dark:bg-white/5',
       className
     )}
     {...props}
@@ -31,9 +31,9 @@ const TabsTrigger = React.forwardRef<
   <TabsPrimitive.Trigger
     ref={ref}
     className={cn(
-      'relative -mb-px inline-flex h-11 items-center justify-center gap-2 whitespace-nowrap border-b-2 border-transparent px-3 text-sm font-medium transition-colors',
+      'relative inline-flex h-9 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 text-sm font-medium transition-all',
       'hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50',
-      'data-[state=active]:border-primary data-[state=active]:text-primary',
+      'data-[state=active]:bg-card data-[state=active]:font-semibold data-[state=active]:text-primary',
       className
     )}
     {...props}
@@ -48,7 +48,7 @@ const TabsContent = React.forwardRef<
   <TabsPrimitive.Content
     ref={ref}
     className={cn(
-      'mt-2 ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
+      'mt-4 ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
       className
     )}
     {...props}

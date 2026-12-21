@@ -93,7 +93,7 @@ export function TeacherDetailPage() {
       />
 
       <DetailHeader
-        avatar={<StudentPhoto src={userDoc?.photoUrl ?? teacher.photoUrl} alt={fullName} initials={initials} className="h-28 w-28 ring-4 ring-background shadow-md" entityId={teacher.userId} fallbackClassName="text-3xl" />}
+        avatar={<StudentPhoto src={userDoc?.photoUrl ?? teacher.photoUrl} alt={fullName} initials={initials} className="h-20 w-20 rounded-3xl" entityId={teacher.userId} fallbackClassName="rounded-3xl text-2xl" />}
         title={fullName || 'Enseignant'}
         subtitle={teacher.specialty || (mySubjects.length ? mySubjects.map((s) => s.name).join(', ') : 'Enseignant')}
         badges={<Badge variant={active ? 'default' : 'destructive'}>{active ? 'Actif' : 'Désactivé'}</Badge>}

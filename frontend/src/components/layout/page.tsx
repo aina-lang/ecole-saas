@@ -147,11 +147,11 @@ interface DetailHeaderProps {
 export function DetailHeader({ avatar, title, subtitle, badges, meta, actions, className }: DetailHeaderProps) {
   return (
     <Card className={className}>
-      <CardContent className="flex flex-wrap items-center gap-5 p-6">
+      <CardContent className="flex flex-wrap items-center gap-5 p-5">
         {avatar}
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-xl font-semibold tracking-tight">{title}</h2>
+            <h2 className="text-2xl font-semibold tracking-tight">{title}</h2>
             {badges}
           </div>
           {subtitle && <p className="text-sm text-muted-foreground">{subtitle}</p>}
@@ -176,7 +176,7 @@ export function InfoGrid({ items, columns = 2, className }: { items: InfoItem[];
     <dl className={cn('grid gap-x-6 gap-y-4', cols, className)}>
       {items.map((it, i) => (
         <div key={i} className={cn('min-w-0', it.wide && 'sm:col-span-full')}>
-          <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{it.label}</dt>
+          <dt className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{it.label}</dt>
           <dd className="mt-0.5 break-words text-sm font-medium">
             {it.value === null || it.value === undefined || it.value === '' ? <span className="text-muted-foreground">—</span> : it.value}
           </dd>
