@@ -627,6 +627,27 @@ model SyncDevice {
   @@map("sync_devices")
 }
 
+/// Écritures Postgres → CouchDB qui ont échoué (CouchDB injoignable, conflit…),
+/// retentées par CouchOutboxService jusqu'à réussite. Une ligne par document :
+/// seule la dernière version à envoyer est gardée.
+model CouchOutbox {
+  id            String   @id @default(cuid())
+  tenantId      String
+  model         String
+  docId         String
+  /// Document CouchDB complet, déjà aplati et sans secrets.
+  payload       Json
+  attempts      Int      @default(0)
+  nextAttemptAt DateTime @default(now())
+  lastError     String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([model, docId])
+  @@index([nextAttemptAt])
+  @@map("couch_outbox")
+}
+
 model SyncLog {
   id            String        @id @default(cuid())
   tenantId      String

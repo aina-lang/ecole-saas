@@ -39,6 +39,10 @@ export interface SyncResult {
 let onlineListener: (() => void) | null = null
 let offlineListener: (() => void) | null = null
 let isInitialized = false
+/** Incrémenté à chaque destroySyncEngine : un démarrage en cours (qui attend
+ * le serveur) vérifie après chaque attente qu'il n'a pas été annulé entre-temps
+ * — sinon une déconnexion pendant le démarrage relançait la synchro après coup. */
+let generation = 0
 
 // ─── Deferred Cleanup ────────────────────────────────────────────────────────
 /**
@@ -189,12 +193,16 @@ export async function initSyncEngine(): Promise<void> {
   startWatchdog()
   if (isInitialized) return
   isInitialized = true
+  const gen = generation
+  const cancelled = (): boolean => gen !== generation
 
   const store = useSyncStore.getState()
   console.log('[Sync] Initializing PouchDB-CouchDB sync engine, online:', navigator.onLine)
 
   await ensureCouchDBConfig()
+  if (cancelled()) return
   await migrateLegacyFeeDatabase()
+  if (cancelled()) return
 
   onlineListener = async () => {
     store.setOnline(true)
@@ -202,10 +210,12 @@ export async function initSyncEngine(): Promise<void> {
     // été récupérés (fetchCouchDBConfig avait échoué en silence) : sans ce
     // rappel, startAllSyncs() ciblerait localhost sans authentification et
     // toutes les réplications échoueraient silencieusement.
-    if (!(await ensureCouchDBConfig())) return
+    if (!(await ensureCouchDBConfig()) || cancelled()) return
     // Traiter d'abord les cleanups différés, puis démarrer la sync normale
     await processPendingCleanups()
+    if (cancelled()) return
     await startAllSyncs().catch((err) => console.error('[Sync] startAllSyncs après reconnexion:', err))
+    if (cancelled() && !isInitialized) stopAllSyncs()
   }
 
   offlineListener = () => {
@@ -219,7 +229,15 @@ export async function initSyncEngine(): Promise<void> {
     console.log('[Sync] Online on init, starting live sync')
     // Traiter les cleanups différés avant de démarrer la sync
     await processPendingCleanups()
+    if (cancelled()) return
     await startAllSyncs()
+    // Arrêt demandé pendant le démarrage des flux : on ne les laisse pas
+    // tourner — sauf si un nouveau démarrage a pris le relais entre-temps
+    // (les flux sont partagés : les couper le priverait des siens).
+    if (cancelled()) {
+      if (!isInitialized) stopAllSyncs()
+      return
+    }
   }
 
   console.log('[Sync] Sync engine initialized')
@@ -319,6 +337,7 @@ export function destroySyncEngine(): void {
   }
 
   isInitialized = false
+  generation++
 }
 
 // Rechargement à chaud (Vite, développement) : quand ce module ou le moteur

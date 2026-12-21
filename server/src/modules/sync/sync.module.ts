@@ -4,6 +4,7 @@ import { SyncConfigController } from './sync-config.controller';
 import { SyncService } from './sync.service';
 import { SyncWorkerService } from './sync-worker.service';
 import { SyncProcessor } from './sync.processor';
+import { CouchOutboxService } from './couch-outbox.service';
 import { CouchDbModule } from '../couchdb/couchdb.module';
 import { CouchDbService } from '../couchdb/couchdb.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
@@ -11,7 +12,12 @@ import { PrismaService } from '../../common/prisma/prisma.service';
 @Module({
   imports: [CouchDbModule],
   controllers: [SyncController, SyncConfigController],
-  providers: [SyncService, SyncWorkerService, SyncProcessor],
+  providers: [
+    SyncService,
+    SyncWorkerService,
+    SyncProcessor,
+    CouchOutboxService,
+  ],
   exports: [SyncService],
 })
 export class SyncModule implements OnModuleInit {

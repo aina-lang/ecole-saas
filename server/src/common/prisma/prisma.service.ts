@@ -1,4 +1,9 @@
-import { Injectable, OnModuleInit, OnModuleDestroy, Logger } from '@nestjs/common';
+import {
+  Injectable,
+  OnModuleInit,
+  OnModuleDestroy,
+  Logger,
+} from '@nestjs/common';
 import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 
@@ -29,11 +34,18 @@ const SENSITIVE_FIELDS = ['passwordHash', 'refreshToken', 'twoFactorSecret'];
 
 /** Interface minimale pour éviter une dépendance circulaire avec CouchDbService */
 export interface ICouchDbWriter {
-  writeDocument(tenantId: string, entityType: string, doc: any): Promise<{ id: string; rev: string }>;
+  writeDocument(
+    tenantId: string,
+    entityType: string,
+    doc: any,
+  ): Promise<{ id: string; rev: string }>;
 }
 
 @Injectable()
-export class PrismaService extends PrismaClient implements OnModuleInit, OnModuleDestroy {
+export class PrismaService
+  extends PrismaClient
+  implements OnModuleInit, OnModuleDestroy
+{
   private readonly logger = new Logger(PrismaService.name);
   private couchDbWriter: ICouchDbWriter | null = null;
 
@@ -58,7 +70,9 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
    */
   setCouchDbWriter(writer: ICouchDbWriter): void {
     this.couchDbWriter = writer;
-    this.logger.log('CouchDB writer connecté — propagation Postgres→CouchDB active');
+    this.logger.log(
+      'CouchDB writer connecté — propagation Postgres→CouchDB active',
+    );
   }
 
   /**
@@ -121,11 +135,144 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
       ...(flat.deletedAt != null ? { _deleted: true } : {}),
     };
 
-    // Fire-and-forget : ne pas bloquer la réponse API
-    this.couchDbWriter
-      .writeDocument(doc.tenantId, model, couchDoc)
-      .catch((err: Error) =>
-        this.logger.warn(`[notifyWrite] CouchDB write failed for ${model}/${doc.id}: ${err.message}`)
+    // Sans attendre CouchDB : la réponse de l'API ne dépend pas de lui. En
+    // cas d'échec, le document part en file de reprise (couch_outbox).
+    void this.pushToCouch(model, doc.tenantId, flat.id as string, couchDoc);
+  }
+
+  // ─── Reprise des écritures vers CouchDB ──────────────────────────────────
+  //
+  // Un envoi qui échoue n'est plus perdu : il est rangé dans couch_outbox et
+  // retenté par drainCouchOutbox() (CouchOutboxService, toutes les 30 s)
+  // jusqu'à réussite. Une seule ligne par document, avec sa dernière version.
+
+  /** Numéro du dernier envoi demandé par document : un échec plus ancien qu'un
+   * envoi réussi ne doit pas remettre en file une version périmée. */
+  private readonly latestPush = new Map<string, number>();
+  private pushCounter = 0;
+  /** Documents présents dans couch_outbox (évite une requête par écriture réussie). */
+  private readonly queued = new Set<string>();
+  private queuedLoaded = false;
+
+  private async pushToCouch(
+    model: string,
+    tenantId: string,
+    docId: string,
+    couchDoc: any,
+  ): Promise<void> {
+    const key = `${model}/${docId}`;
+    const seq = ++this.pushCounter;
+    this.latestPush.set(key, seq);
+    try {
+      if (!this.couchDbWriter)
+        throw new Error('writer CouchDB pas encore branché');
+      await this.couchDbWriter.writeDocument(tenantId, model, { ...couchDoc });
+      if (this.latestPush.get(key) === seq) await this.unqueue(model, docId);
+    } catch (err) {
+      const message = (err as Error)?.message ?? String(err);
+      if (this.latestPush.get(key) === seq) {
+        this.logger.warn(
+          `[notifyWrite] Envoi CouchDB échoué pour ${key} : ${message} — mis en file de reprise`,
+        );
+        await this.enqueue(model, tenantId, docId, couchDoc, message);
+      }
+    } finally {
+      if (this.latestPush.get(key) === seq) this.latestPush.delete(key);
+    }
+  }
+
+  private async loadQueued(): Promise<void> {
+    if (this.queuedLoaded) return;
+    const rows = await this.couchOutbox.findMany({
+      select: { model: true, docId: true },
+    });
+    for (const r of rows) this.queued.add(`${r.model}/${r.docId}`);
+    this.queuedLoaded = true;
+  }
+
+  private async enqueue(
+    model: string,
+    tenantId: string,
+    docId: string,
+    payload: any,
+    error: string,
+  ): Promise<void> {
+    try {
+      await this.couchOutbox.upsert({
+        where: { model_docId: { model, docId } },
+        create: { model, docId, tenantId, payload, lastError: error },
+        // Nouvelle version à envoyer : elle remplace la précédente et part au prochain passage.
+        update: {
+          tenantId,
+          payload,
+          lastError: error,
+          nextAttemptAt: new Date(),
+        },
+      });
+      this.queued.add(`${model}/${docId}`);
+    } catch (err) {
+      this.logger.error(
+        `[couch_outbox] Impossible de mettre ${model}/${docId} en file : ${(err as Error).message}`,
       );
+    }
+  }
+
+  private async unqueue(model: string, docId: string): Promise<void> {
+    await this.loadQueued().catch(() => undefined);
+    const key = `${model}/${docId}`;
+    if (!this.queued.has(key)) return;
+    await this.couchOutbox
+      .deleteMany({ where: { model, docId } })
+      .catch(() => undefined);
+    this.queued.delete(key);
+  }
+
+  /** Délai avant le prochain essai : 30 s, puis doublé à chaque échec, plafonné à 1 h. */
+  static retryDelayMs(attempts: number): number {
+    return Math.min(30_000 * 2 ** Math.max(0, attempts - 1), 3_600_000);
+  }
+
+  /** Retente les envois dus ; rend le nombre de documents envoyés et restants en échec. */
+  async drainCouchOutbox(
+    limit = 100,
+  ): Promise<{ sent: number; failed: number }> {
+    if (!this.couchDbWriter) return { sent: 0, failed: 0 };
+    await this.loadQueued().catch(() => undefined);
+    const due = await this.couchOutbox.findMany({
+      where: { nextAttemptAt: { lte: new Date() } },
+      orderBy: { nextAttemptAt: 'asc' },
+      take: limit,
+    });
+    let sent = 0;
+    let failed = 0;
+    for (const row of due) {
+      try {
+        await this.couchDbWriter.writeDocument(row.tenantId, row.model, {
+          ...(row.payload as object),
+        });
+        // Seulement si la ligne n'a pas reçu une version plus récente entre-temps.
+        const { count } = await this.couchOutbox.deleteMany({
+          where: { id: row.id, updatedAt: row.updatedAt },
+        });
+        if (count) this.queued.delete(`${row.model}/${row.docId}`);
+        sent++;
+      } catch (err) {
+        failed++;
+        const attempts = row.attempts + 1;
+        await this.couchOutbox
+          .updateMany({
+            where: { id: row.id, updatedAt: row.updatedAt },
+            data: {
+              attempts,
+              lastError: (err as Error)?.message ?? String(err),
+              nextAttemptAt: new Date(
+                Date.now() + PrismaService.retryDelayMs(attempts),
+              ),
+            },
+          })
+          .catch(() => undefined);
+      }
+    }
+    return { sent, failed };
   }
 }
