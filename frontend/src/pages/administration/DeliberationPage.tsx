@@ -346,8 +346,8 @@ export function DeliberationPage() {
                   <TooltipContent className="max-w-sm">
                     <p className="text-xs">
                       <strong>Règles de passage :</strong><br />
-                      • Moyenne ≥ 10/20 → <span className="text-emerald-600">Admis</span><br />
-                      • 9,50 ≤ Moyenne &lt; 10 → <span className="text-amber-600">À délibérer</span><br />
+                      • Moyenne ≥ 10/20 → <span className="text-success">Admis</span><br />
+                      • 9,50 ≤ Moyenne &lt; 10 → <span className="text-highlight-foreground">À délibérer</span><br />
                       • Moyenne &lt; 9,50 → <span className="text-red-600">Redoublant</span>
                     </p>
                   </TooltipContent>
