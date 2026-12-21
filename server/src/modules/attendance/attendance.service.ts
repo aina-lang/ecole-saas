@@ -3,6 +3,7 @@ import { PrismaService } from '../../common/prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { CreateAttendanceDto } from './dto/create-attendance.dto';
 import { BulkAttendanceDto } from './dto/bulk-attendance.dto';
+import { academicYearIdForDate } from '../../common/utils/school-year.util';
 
 @Injectable()
 export class AttendanceService {
@@ -71,6 +72,8 @@ export class AttendanceService {
     const attendance = await this.prisma.attendance.create({
       data: {
         tenantId,
+        // Chaque appel appartient à l'année scolaire de son jour.
+        academicYearId: await academicYearIdForDate(this.prisma, tenantId, new Date(dto.date)),
         studentId: dto.studentId,
         classId,
         date: new Date(dto.date),
@@ -169,6 +172,7 @@ export class AttendanceService {
     const studentClassMap = new Map(students.map((s) => [s.id, s.classId]));
 
     const ops: { type: 'create' | 'update'; id?: string; data: any }[] = [];
+    const academicYearId = await academicYearIdForDate(this.prisma, tenantId, new Date(dto.date));
 
     for (const record of dto.records) {
       try {
@@ -199,6 +203,7 @@ export class AttendanceService {
             type: 'create',
             data: {
               tenantId,
+              academicYearId,
               studentId: record.studentId,
               classId,
               date: new Date(dto.date),

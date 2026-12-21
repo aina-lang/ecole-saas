@@ -4,6 +4,7 @@ import { AuditService } from '../audit/audit.service';
 import { EvaluationType } from '@prisma/client';
 import { CreateGradeDto } from './dto/create-grade.dto';
 import { UpdateGradeDto } from './dto/update-grade.dto';
+import { academicYearIdForDate } from '../../common/utils/school-year.util';
 
 export interface SubjectAverage {
   subject: any;
@@ -59,6 +60,8 @@ export class GradesService {
     const grade = await this.prisma.grade.create({
       data: {
         tenantId,
+        // Une note appartient à l'année scolaire de sa saisie.
+        academicYearId: await academicYearIdForDate(this.prisma, tenantId, new Date()),
         studentId: dto.studentId,
         subjectId: dto.subjectId,
         teacherId: dto.teacherId,
@@ -163,6 +166,7 @@ export class GradesService {
     });
     const studentIds = new Set(students.map((s) => s.id));
 
+    const academicYearId = await academicYearIdForDate(this.prisma, tenantId, new Date());
     const created: any[] = await this.prisma.$transaction(async (tx) => {
       const results: any[] = [];
       for (const grade of grades) {
@@ -171,6 +175,7 @@ export class GradesService {
         const createdGrade = await tx.grade.create({
           data: {
             tenantId,
+            academicYearId,
             studentId: grade.studentId,
             subjectId: grade.subjectId,
             value: grade.value,

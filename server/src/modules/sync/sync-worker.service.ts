@@ -358,6 +358,14 @@ export class SyncWorkerService implements OnModuleInit {
           create: { ...clean, id: change.id, tenantId, label },
           update: { ...clean, label },
         });
+        // Une seule année en cours par établissement : la rentrée faite sur un
+        // poste archive l'année précédente partout.
+        if (clean.isCurrent === true) {
+          await this.prisma.academicYear.updateMany({
+            where: { tenantId, isCurrent: true, NOT: { label } },
+            data: { isCurrent: false },
+          });
+        }
         this.logger.verbose(`[sync-worker] ${entity}/${change.id}: upsert OK`);
         this.retryCounts.delete(`${entity}/${change.id}`);
         return;
