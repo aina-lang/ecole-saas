@@ -21,7 +21,7 @@ import {
   migrateLegacyFeeDatabase,
   type EntityType,
 } from './pouchdb'
-import { useSyncStore } from '@/stores/sync-store'
+import { useSyncStore, lastExchangeAt } from '@/stores/sync-store'
 
 // Ré-exporter stopAllSyncs pour que auth-store puisse l'importer depuis sync-manager
 // (point d'entrée unique, évite que auth-store importe directement de sync-engine)
@@ -312,7 +312,9 @@ export async function getSyncStatus(): Promise<{
     // types d'entités concernés, qui affichait « 2 » sans rien expliquer).
     pendingCount: pending.reduce((sum, p) => sum + p.count, 0),
     pendingDetails: pending,
-    lastSyncAt: store.lastSyncAt,
+    // Dernier échange réussi, même sans document reçu (sinon « Jamais »
+    // alors que tout est à jour).
+    lastSyncAt: lastExchangeAt(store),
     // « En cours » seulement si un flux est réellement actif — le drapeau
     // global restait parfois collé à true après une pause manquée.
     isSyncing: store.isSyncing && Object.values(store.entityStatus ?? {}).some((st: any) => st?.syncing),

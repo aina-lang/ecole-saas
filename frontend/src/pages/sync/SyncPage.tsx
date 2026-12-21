@@ -1,197 +1,589 @@
+import { useEffect, useMemo, useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { format, formatDistanceToNow } from 'date-fns'
 import { fr } from 'date-fns/locale'
-import { RefreshCw, Wifi, WifiOff, CloudUpload, AlertTriangle, CheckCircle2, Clock, Database, Info } from 'lucide-react'
+import {
+  AlertTriangle,
+  Briefcase,
+  Building2,
+  CheckCircle2,
+  ClipboardCheck,
+  Clock,
+  CloudDownload,
+  CloudUpload,
+  GraduationCap,
+  HardDrive,
+  Layers,
+  RefreshCw,
+  Server,
+  Wallet,
+  Wifi,
+  WifiOff,
+  type LucideIcon
+} from 'lucide-react'
 import { getSyncStatus, performSync } from '@/lib/db/sync-manager'
 import { getCouchDBInfo } from '@/lib/db/pouchdb'
 import { hideServerAddress } from '@/lib/redact'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
-import { Badge } from '@/components/ui/badge'
 import { PageHeader } from '@/components/layout/page'
 import { cn } from '@/lib/utils'
+
+interface PendingEntity {
+  entityType: string
+  count: number
+  error?: string | null
+  inactive?: boolean
+}
 
 interface SyncStatus {
   isOnline: boolean
   isSyncing: boolean
   lastSyncAt: string | null
   pendingCount: number
-  pendingDetails: Array<{ entityType: string; count: number; error?: string | null; inactive?: boolean }>
+  pendingDetails: PendingEntity[]
   conflictCount: number
 }
 
 const ENTITY_LABELS: Record<string, string> = {
-  Student: 'Élèves', User: 'Utilisateurs', Teacher: 'Enseignants', Class: 'Classes', Level: 'Niveaux',
-  Subject: 'Matières', Grade: 'Notes', Attendance: 'Présences', Payment: 'Paiements', FeeStructure: 'Frais',
-  TimetableSlot: 'Emploi du temps', Message: 'Messages', AcademicYear: 'Années scolaires', Period: 'Périodes',
-  StudentEnrollment: 'Inscriptions', Promotion: 'Promotions', TenantSetting: 'Paramètres', GradeConfig: 'Barèmes',
-  StudentDocument: 'Documents', Holiday: 'Vacances', TeacherAttendance: 'Présences enseignants',
-  TeacherContract: 'Contrats', TeacherPayment: 'Paie', Parent: 'Parents',
+  Student: 'Élèves',
+  User: 'Utilisateurs',
+  Teacher: 'Enseignants',
+  Class: 'Classes',
+  Level: 'Niveaux',
+  Subject: 'Matières',
+  Grade: 'Notes',
+  Attendance: 'Présences',
+  Payment: 'Paiements',
+  FeeStructure: 'Frais',
+  TimetableSlot: 'Emploi du temps',
+  Message: 'Messages',
+  AcademicYear: 'Années scolaires',
+  Period: 'Périodes',
+  StudentEnrollment: 'Inscriptions',
+  Promotion: 'Promotions',
+  TenantSetting: 'Paramètres',
+  GradeConfig: 'Barèmes',
+  StudentDocument: 'Documents',
+  Holiday: 'Vacances',
+  TeacherAttendance: 'Présences enseignants',
+  TeacherContract: 'Contrats',
+  TeacherPayment: 'Paie',
+  Parent: 'Parents',
+  AuditLog: "Journal d'activité"
 }
-const entityLabel = (t: string) => ENTITY_LABELS[t] ?? t
+const entityLabel = (t: string): string => ENTITY_LABELS[t] ?? t
 
-export function SyncPage() {
+// Familles de données, dans l'ordre où l'école les pense.
+const GROUPS: { title: string; icon: LucideIcon; types: string[] }[] = [
+  {
+    title: 'Scolarité',
+    icon: GraduationCap,
+    types: [
+      'Student',
+      'StudentEnrollment',
+      'Class',
+      'Level',
+      'Subject',
+      'TimetableSlot',
+      'StudentDocument',
+      'Parent',
+      'Promotion'
+    ]
+  },
+  {
+    title: 'Notes et présences',
+    icon: ClipboardCheck,
+    types: ['Grade', 'GradeConfig', 'Attendance', 'Period']
+  },
+  { title: 'Finances', icon: Wallet, types: ['Payment', 'FeeStructure'] },
+  {
+    title: 'Personnel',
+    icon: Briefcase,
+    types: ['Teacher', 'TeacherContract', 'TeacherPayment', 'TeacherAttendance']
+  },
+  {
+    title: 'Établissement',
+    icon: Building2,
+    types: ['AcademicYear', 'Holiday', 'TenantSetting', 'User', 'Message', 'AuditLog']
+  }
+]
+
+type Tone = 'ok' | 'pending' | 'inactive' | 'error' | 'sync'
+
+const TONE: Record<Tone, { soft: string; text: string; dot: string }> = {
+  ok: { soft: 'bg-success/10 text-success', text: 'text-success', dot: 'bg-success' },
+  pending: {
+    soft: 'bg-highlight/20 text-highlight-foreground',
+    text: 'text-highlight-foreground',
+    dot: 'bg-highlight'
+  },
+  error: {
+    soft: 'bg-destructive/10 text-destructive',
+    text: 'text-destructive',
+    dot: 'bg-destructive'
+  },
+  inactive: {
+    soft: 'bg-muted text-muted-foreground',
+    text: 'text-muted-foreground',
+    dot: 'bg-muted-foreground/50'
+  },
+  sync: { soft: 'bg-primary/10 text-primary', text: 'text-primary', dot: 'bg-primary' }
+}
+
+const toneOf = (p: PendingEntity): Tone =>
+  p.error ? 'error' : p.inactive ? 'inactive' : p.count > 0 ? 'pending' : 'ok'
+
+const plural = (n: number, one: string, many: string): string => `${n} ${n > 1 ? many : one}`
+
+/** Nombre de colonnes des familles selon la largeur (points de rupture md / xl). */
+function useColumnCount(): number {
+  const read = (): number =>
+    window.matchMedia('(min-width: 1280px)').matches
+      ? 3
+      : window.matchMedia('(min-width: 768px)').matches
+        ? 2
+        : 1
+  const [count, setCount] = useState(read)
+  useEffect(() => {
+    const onResize = (): void => setCount(read())
+    window.addEventListener('resize', onResize)
+    return (): void => window.removeEventListener('resize', onResize)
+  }, [])
+  return count
+}
+
+/** Range les cartes dans la colonne la moins haute, dans l'ordre : pas de trou sous les petites familles. */
+function balance<T extends { items: unknown[] }>(cards: T[], columns: number): T[][] {
+  const cols: T[][] = Array.from({ length: columns }, () => [])
+  const heights = new Array<number>(columns).fill(0)
+  for (const card of cards) {
+    const i = heights.indexOf(Math.min(...heights))
+    cols[i].push(card)
+    heights[i] += card.items.length + 2 // + en-tête de carte
+  }
+  return cols.filter((c) => c.length > 0)
+}
+
+function statusText(p: PendingEntity): string {
+  switch (toneOf(p)) {
+    case 'error':
+      return 'Erreur'
+    case 'inactive':
+      return 'Inactive'
+    case 'pending':
+      return `${p.count} en attente`
+    default:
+      return 'À jour'
+  }
+}
+
+export function SyncPage(): React.JSX.Element {
   const queryClient = useQueryClient()
 
   const { data: status } = useQuery({
     queryKey: ['sync-status'],
     queryFn: async () => (await getSyncStatus()) as SyncStatus,
-    refetchInterval: 5000,
+    refetchInterval: 5000
   })
 
+  // « il y a 2 minutes » doit vieillir même quand l'état ne change pas.
+  const [, setTick] = useState(0)
+  useEffect(() => {
+    const id = setInterval(() => setTick((n) => n + 1), 30000)
+    return (): void => clearInterval(id)
+  }, [])
+
   const forceSyncMutation = useMutation({
-    mutationFn: async () => { await performSync() },
-    onSuccess: () => {
+    mutationFn: async (): Promise<void> => {
+      await performSync()
+    },
+    onSuccess: (): void => {
       queryClient.invalidateQueries({ queryKey: ['sync-status'] })
       toast.success('Synchronisation terminée')
     },
-    onError: () => toast.error('Erreur lors de la synchronisation'),
+    onError: (): unknown => toast.error('Erreur lors de la synchronisation')
   })
 
   const online = !!status?.isOnline
   const syncing = forceSyncMutation.isPending || !!status?.isSyncing
   const pending = status?.pendingCount ?? 0
   const conflicts = status?.conflictCount ?? 0
-  const errors = (status?.pendingDetails ?? []).filter((p) => p.error)
-  const details = [...(status?.pendingDetails ?? [])].sort((a, b) => Number(!!b.error) - Number(!!a.error) || b.count - a.count || entityLabel(a.entityType).localeCompare(entityLabel(b.entityType)))
+  const details = status?.pendingDetails ?? []
+  // Ni l'adresse du serveur ni l'identifiant CouchDB : l'infrastructure n'a
+  // pas à apparaître dans l'application.
+  const service = getCouchDBInfo()
+  const serviceOk = !!service.user
 
-  // État global : rouge si erreurs/conflits, ambre si en attente ou hors ligne, vert sinon.
-  const state = errors.length || conflicts
-    ? { tone: 'red', title: errors.length ? 'Des erreurs bloquent la synchronisation' : 'Conflits à résoudre', hint: errors.length ? `${errors.length} type${errors.length > 1 ? 's' : ''} de données en erreur — voir ci-dessous.` : `${conflicts} conflit${conflicts > 1 ? 's' : ''} entre le poste et le serveur.` }
-    : !online
-      ? { tone: 'amber', title: 'Hors ligne', hint: pending ? `${pending} modification${pending > 1 ? 's' : ''} seront envoyées au retour du réseau.` : 'Vous pouvez continuer à travailler ; tout sera envoyé au retour du réseau.' }
-      : pending
-        ? { tone: 'amber', title: 'Envoi en cours', hint: `${pending} modification${pending > 1 ? 's' : ''} en attente d'envoi vers le serveur.` }
-        : { tone: 'emerald', title: 'Tout est synchronisé', hint: 'Ce poste et le serveur ont les mêmes données.' }
+  const errors = details.filter((p) => p.error)
+  const issues = [...details]
+    .filter((p) => toneOf(p) !== 'ok')
+    .sort((a, b) => Number(!!b.error) - Number(!!a.error) || b.count - a.count)
 
-  const toneClasses: Record<string, { ring: string; icon: string; bg: string }> = {
-    emerald: { ring: 'border-emerald-200 dark:border-emerald-900/60', icon: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300', bg: '' },
-    amber: { ring: 'border-amber-200 dark:border-amber-900/60', icon: 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300', bg: '' },
-    red: { ring: 'border-red-200 dark:border-red-900/60', icon: 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300', bg: '' },
-  }
-  const tone = toneClasses[state.tone]
-  const StateIcon = state.tone === 'emerald' ? CheckCircle2 : state.tone === 'amber' ? (online ? CloudUpload : WifiOff) : AlertTriangle
+  const groups = useMemo(() => {
+    const byType = new Map(details.map((p) => [p.entityType, p]))
+    const placed = new Set<string>()
+    const out = GROUPS.map((g) => {
+      const items = g.types.flatMap((t) => (byType.has(t) ? [byType.get(t)!] : []))
+      items.forEach((p) => placed.add(p.entityType))
+      return { ...g, items }
+    })
+    const rest = details.filter((p) => !placed.has(p.entityType))
+    if (rest.length) out.push({ title: 'Autres', icon: Layers, types: [], items: rest })
+    return out.filter((g) => g.items.length > 0)
+  }, [details])
+
+  // État global, du plus grave au plus calme.
+  const state: { tone: Tone; icon: LucideIcon; title: string; hint: string } = errors.length
+    ? {
+        tone: 'error',
+        icon: AlertTriangle,
+        title: 'Des erreurs bloquent la synchronisation',
+        hint: `${plural(errors.length, 'type de données en erreur', 'types de données en erreur')} — détail ci-dessous.`
+      }
+    : conflicts
+      ? {
+          tone: 'error',
+          icon: AlertTriangle,
+          title: 'Conflits à résoudre',
+          hint: `${plural(conflicts, 'conflit', 'conflits')} entre ce poste et le serveur.`
+        }
+      : online && !serviceOk
+        ? {
+            tone: 'error',
+            icon: Server,
+            title: 'Service de synchronisation injoignable',
+            hint: service.error
+              ? hideServerAddress(service.error)
+              : "Les accès n'ont pas encore été reçus : aucun échange possible pour l'instant."
+          }
+        : !online
+          ? {
+              tone: 'pending',
+              icon: WifiOff,
+              title: 'Hors ligne',
+              hint: pending
+                ? `${plural(pending, 'modification sera envoyée', 'modifications seront envoyées')} au retour du réseau.`
+                : 'Vous pouvez continuer à travailler : tout sera envoyé au retour du réseau.'
+            }
+          : pending
+            ? {
+                tone: 'pending',
+                icon: CloudUpload,
+                title: 'Envoi en cours',
+                hint: `${plural(pending, 'modification', 'modifications')} en attente d'envoi vers le serveur.`
+              }
+            : syncing
+              ? {
+                  tone: 'sync',
+                  icon: RefreshCw,
+                  title: 'Échange en cours',
+                  hint: 'Réception des dernières modifications des autres postes…'
+                }
+              : {
+                  tone: 'ok',
+                  icon: CheckCircle2,
+                  title: 'Tout est synchronisé',
+                  hint: 'Ce poste et le serveur ont les mêmes données.'
+                }
+
+  const columnCount = useColumnCount()
+  const columns = balance(groups, columnCount)
+
+  const lastExchange = status?.lastSyncAt ? new Date(status.lastSyncAt) : null
+  const total = details.length
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <PageHeader
         title="Synchronisation"
         description="Échange des données entre ce poste et le serveur de l'établissement."
-        actions={
-          <Button onClick={() => (online ? forceSyncMutation.mutate() : toast.error('Impossible de synchroniser hors ligne'))} disabled={syncing || !online}>
+      />
+
+      {/* État : ce qu'il faut savoir d'un coup d'œil, et la seule action utile. */}
+      <section className="glass rounded-3xl p-6">
+        <div className="flex flex-wrap items-center gap-5">
+          <span
+            className={cn(
+              'relative flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl',
+              TONE[state.tone].soft
+            )}
+          >
+            {state.tone === 'sync' && (
+              <span className="absolute inset-0 animate-ping rounded-2xl bg-primary/10" />
+            )}
+            <state.icon className={cn('h-8 w-8', state.tone === 'sync' && 'animate-spin')} />
+          </span>
+          <div className="min-w-0 flex-1">
+            <h2 className="font-display text-xl font-semibold tracking-tight">{state.title}</h2>
+            <p className="mt-0.5 text-sm text-muted-foreground">{state.hint}</p>
+          </div>
+          <Button
+            size="lg"
+            className="rounded-xl"
+            onClick={() =>
+              online
+                ? forceSyncMutation.mutate()
+                : toast.error('Impossible de synchroniser hors ligne')
+            }
+            disabled={syncing || !online}
+          >
             <RefreshCw className={cn('mr-2 h-4 w-4', syncing && 'animate-spin')} />
             {syncing ? 'Synchronisation…' : 'Synchroniser maintenant'}
           </Button>
-        }
-      />
+        </div>
 
-      {/* Bandeau d'état */}
-      <Card className={cn('border-2', tone.ring)}>
-        <CardContent className="flex flex-wrap items-center gap-5 p-5">
-          <span className={cn('flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl', tone.icon)}>
-            <StateIcon className="h-7 w-7" />
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="text-lg font-semibold">{state.title}</p>
-            <p className="text-sm text-muted-foreground">{state.hint}</p>
-          </div>
-          <div className="grid grid-cols-3 gap-6 text-sm">
-            <div>
-              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Réseau</p>
-              <p className="mt-0.5 flex items-center gap-1.5 font-medium">
-                {online ? <Wifi className="h-4 w-4 text-emerald-600" /> : <WifiOff className="h-4 w-4 text-red-600" />}
-                {online ? 'En ligne' : 'Hors ligne'}
-              </p>
-            </div>
-            <div>
-              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Dernière synchro</p>
-              <p className="mt-0.5 flex items-center gap-1.5 font-medium" title={status?.lastSyncAt ? format(new Date(status.lastSyncAt), 'dd/MM/yyyy HH:mm:ss', { locale: fr }) : undefined}>
-                <Clock className="h-4 w-4 text-muted-foreground" />
-                {status?.lastSyncAt ? formatDistanceToNow(new Date(status.lastSyncAt), { locale: fr, addSuffix: true }) : 'Jamais'}
-              </p>
-            </div>
-            <div>
-              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">En attente</p>
-              <p className={cn('mt-0.5 font-semibold tabular-nums', pending ? 'text-amber-600 dark:text-amber-400' : '')}>{pending}</p>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
+        <dl className="mt-6 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+          <Stat
+            icon={online ? Wifi : WifiOff}
+            label="Réseau"
+            value={online ? 'En ligne' : 'Hors ligne'}
+            tone={online ? 'ok' : 'error'}
+          />
+          <Stat
+            icon={Server}
+            label="Service"
+            value={serviceOk ? 'Connecté' : 'Injoignable'}
+            tone={serviceOk ? 'ok' : 'error'}
+          />
+          <Stat
+            icon={Clock}
+            label="Dernier échange"
+            value={
+              lastExchange
+                ? formatDistanceToNow(lastExchange, { locale: fr, addSuffix: true })
+                : 'Pas encore'
+            }
+            title={
+              lastExchange
+                ? format(lastExchange, 'dd/MM/yyyy à HH:mm:ss', { locale: fr })
+                : "Aucun échange depuis l'ouverture de l'application"
+            }
+          />
+          <Stat
+            icon={CloudUpload}
+            label="En attente d'envoi"
+            value={String(pending)}
+            tone={pending ? 'pending' : undefined}
+          />
+          <Stat
+            icon={AlertTriangle}
+            label="Conflits"
+            value={String(conflicts)}
+            tone={conflicts ? 'error' : undefined}
+          />
+        </dl>
+      </section>
 
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        {/* Détail par type de données */}
-        <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="flex items-center gap-2 text-base">
-              <Database className="h-4 w-4 text-muted-foreground" /> État par type de données
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="p-0">
-            {details.length === 0 ? (
-              <p className="px-5 pb-5 text-sm text-muted-foreground">Aucune information de réplication pour le moment.</p>
-            ) : (
-              <ul className="divide-y">
-                {details.map((p) => {
-                  const st = p.error ? 'error' : p.inactive ? 'inactive' : p.count > 0 ? 'pending' : 'ok'
+      {/* Données : d'abord ce qui demande attention, puis tout, rangé par famille. */}
+      <section className="space-y-3">
+        <div className="flex flex-wrap items-baseline justify-between gap-2 px-1">
+          <h2 className="font-display text-base font-semibold">Données synchronisées</h2>
+          {total > 0 && (
+            <p className="text-sm text-muted-foreground">
+              {issues.length === 0
+                ? `${plural(total, 'type de données', 'types de données')}, tous à jour`
+                : `${issues.length} à surveiller sur ${total}`}
+            </p>
+          )}
+        </div>
+
+        {total === 0 ? (
+          <div className="glass rounded-2xl px-5 py-8 text-center text-sm text-muted-foreground">
+            Aucune information de réplication pour le moment.
+          </div>
+        ) : (
+          <>
+            {issues.length > 0 && (
+              <ul className="glass space-y-1 rounded-2xl p-2">
+                {issues.map((p) => {
+                  const tone = toneOf(p)
                   return (
-                    <li key={p.entityType} className="flex items-start gap-3 px-5 py-2.5">
-                      <span className={cn('mt-1.5 h-2 w-2 shrink-0 rounded-full', st === 'ok' && 'bg-emerald-500', st === 'pending' && 'bg-amber-500', st === 'inactive' && 'bg-slate-400', st === 'error' && 'bg-red-500')} />
+                    <li
+                      key={p.entityType}
+                      className="flex items-start gap-3 rounded-xl px-3 py-2.5"
+                    >
+                      <span
+                        className={cn(
+                          'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg',
+                          TONE[tone].soft
+                        )}
+                      >
+                        {tone === 'error' ? (
+                          <AlertTriangle className="h-4 w-4" />
+                        ) : tone === 'pending' ? (
+                          <CloudUpload className="h-4 w-4" />
+                        ) : (
+                          <Clock className="h-4 w-4" />
+                        )}
+                      </span>
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-center justify-between gap-3">
-                          <span className="text-sm font-medium">{entityLabel(p.entityType)}</span>
-                          <Badge variant="outline" className={cn('border-transparent text-xs',
-                            st === 'ok' && 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300',
-                            st === 'pending' && 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300',
-                            st === 'inactive' && 'bg-muted text-muted-foreground',
-                            st === 'error' && 'bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300')}>
-                            {st === 'ok' ? 'À jour' : st === 'pending' ? `${p.count} en attente` : st === 'inactive' ? 'Réplication inactive' : 'Erreur'}
-                          </Badge>
-                        </div>
-                        {p.error && <p className="mt-0.5 break-words text-xs text-red-600 dark:text-red-400" title={hideServerAddress(p.error)}>{hideServerAddress(p.error)}</p>}
+                        <p className="text-sm font-medium">{entityLabel(p.entityType)}</p>
+                        <p
+                          className={cn(
+                            'mt-0.5 break-words text-xs',
+                            tone === 'error' ? 'text-destructive' : 'text-muted-foreground'
+                          )}
+                        >
+                          {tone === 'error'
+                            ? hideServerAddress(p.error ?? '')
+                            : tone === 'pending'
+                              ? `${plural(p.count, 'modification', 'modifications')} en attente d'envoi.`
+                              : 'Réplication arrêtée : « Synchroniser maintenant » la relance.'}
+                        </p>
                       </div>
+                      <span
+                        className={cn('mt-1.5 shrink-0 text-xs font-semibold', TONE[tone].text)}
+                      >
+                        {statusText(p)}
+                      </span>
                     </li>
                   )
                 })}
               </ul>
             )}
-          </CardContent>
-        </Card>
 
-        <div className="space-y-5">
-          <Card className={cn(conflicts > 0 && 'border-red-200 dark:border-red-900/60')}>
-            <CardContent className="flex items-center gap-4 p-5">
-              <span className={cn('flex h-11 w-11 shrink-0 items-center justify-center rounded-lg', conflicts ? 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300' : 'bg-muted text-muted-foreground')}>
-                <AlertTriangle className="h-5 w-5" />
+            {/* Familles réparties en colonnes équilibrées (hauteurs inégales, sans trous). */}
+            <div
+              className="grid items-start gap-4"
+              style={{ gridTemplateColumns: `repeat(${columns.length}, minmax(0, 1fr))` }}
+            >
+              {columns.map((column, ci) => (
+                <div key={ci} className="space-y-4">
+                  {column.map((g) => {
+                    const ok = g.items.filter((p) => toneOf(p) === 'ok').length
+                    const allOk = ok === g.items.length
+                    return (
+                      <div key={g.title} className="glass rounded-2xl p-4">
+                        <div className="mb-2 flex items-center gap-2.5">
+                          <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                            <g.icon className="h-4 w-4" />
+                          </span>
+                          <h3 className="text-sm font-semibold">{g.title}</h3>
+                          <span
+                            className={cn(
+                              'ml-auto flex items-center gap-1 text-xs font-medium',
+                              allOk ? 'text-success' : 'text-highlight-foreground'
+                            )}
+                          >
+                            {allOk ? <CheckCircle2 className="h-3.5 w-3.5" /> : null}
+                            {allOk ? 'À jour' : `${ok}/${g.items.length} à jour`}
+                          </span>
+                        </div>
+                        <ul>
+                          {g.items.map((p) => {
+                            const tone = toneOf(p)
+                            return (
+                              <li
+                                key={p.entityType}
+                                className="flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-sm"
+                              >
+                                <span
+                                  className={cn(
+                                    'h-1.5 w-1.5 shrink-0 rounded-full',
+                                    TONE[tone].dot
+                                  )}
+                                />
+                                <span className="min-w-0 flex-1 truncate">
+                                  {entityLabel(p.entityType)}
+                                </span>
+                                <span
+                                  className={cn(
+                                    'shrink-0 text-xs',
+                                    tone === 'ok'
+                                      ? 'text-muted-foreground'
+                                      : cn('font-medium', TONE[tone].text)
+                                  )}
+                                >
+                                  {statusText(p)}
+                                </span>
+                              </li>
+                            )
+                          })}
+                        </ul>
+                      </div>
+                    )
+                  })}
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+      </section>
+
+      {/* Fonctionnement, en trois temps. */}
+      <section className="glass rounded-2xl p-5">
+        <h2 className="mb-4 font-display text-base font-semibold">Comment ça marche</h2>
+        <ol className="grid gap-5 md:grid-cols-3">
+          {[
+            {
+              icon: HardDrive,
+              title: 'Enregistré sur ce poste',
+              text: "Chaque saisie est d'abord gardée ici : l'application fonctionne même sans Internet."
+            },
+            {
+              icon: CloudUpload,
+              title: 'Envoyé au serveur',
+              text: "Dès que le réseau est là, les modifications partent d'elles-mêmes, en continu."
+            },
+            {
+              icon: CloudDownload,
+              title: 'Reçu des autres postes',
+              text: "Les saisies des collègues arrivent automatiquement. « Synchroniser maintenant » ne sert qu'en cas de doute."
+            }
+          ].map((s, i) => (
+            <li key={s.title} className="flex gap-3">
+              <span className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                <s.icon className="h-4 w-4" />
+                <span className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-primary text-[10px] font-semibold text-primary-foreground">
+                  {i + 1}
+                </span>
               </span>
               <div>
-                <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Conflits</p>
-                <p className={cn('text-2xl font-semibold tabular-nums', conflicts && 'text-red-600 dark:text-red-400')}>{conflicts}</p>
-                <p className="text-xs text-muted-foreground">{conflicts ? 'La version la plus récente est conservée automatiquement.' : 'Aucun conflit détecté.'}</p>
+                <p className="text-sm font-medium">{s.title}</p>
+                <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{s.text}</p>
               </div>
-            </CardContent>
-          </Card>
+            </li>
+          ))}
+        </ol>
+      </section>
+    </div>
+  )
+}
 
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="flex items-center gap-2 text-base"><Info className="h-4 w-4 text-muted-foreground" /> Comment ça marche</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2 text-sm text-muted-foreground">
-              {(() => { const i = getCouchDBInfo(); return (
-                // Ni l'adresse du serveur ni l'identifiant CouchDB : l'infrastructure
-                // n'a pas à apparaître dans l'application.
-                <p className={cn('rounded-md border px-2.5 py-1.5 text-xs', i.user ? 'bg-muted/40' : 'border-red-200 bg-red-50 text-red-700')}>
-                  {i.user
-                    ? 'Connecté au service de synchronisation.'
-                    : `Service de synchronisation injoignable${i.error ? ` (${hideServerAddress(i.error)})` : ''} — aucune réplication possible.`}
-                </p>
-              ) })()}
-              <p>Toutes vos saisies sont enregistrées <strong className="text-foreground">sur ce poste</strong> d'abord — l'application fonctionne sans Internet.</p>
-              <p>Dès que le réseau est disponible, les modifications sont envoyées au serveur et celles des autres postes sont récupérées, <strong className="text-foreground">en continu</strong>.</p>
-              <p>« Synchroniser maintenant » force un échange immédiat ; ce n'est pas nécessaire en usage normal.</p>
-            </CardContent>
-          </Card>
-        </div>
+function Stat({
+  icon: Icon,
+  label,
+  value,
+  tone,
+  title
+}: {
+  icon: LucideIcon
+  label: string
+  value: string
+  tone?: Tone
+  title?: string
+}): React.JSX.Element {
+  return (
+    <div className="flex items-center gap-3 rounded-2xl bg-background/60 px-4 py-3" title={title}>
+      <span
+        className={cn(
+          'flex h-9 w-9 shrink-0 items-center justify-center rounded-xl',
+          tone ? TONE[tone].soft : 'bg-muted text-muted-foreground'
+        )}
+      >
+        <Icon className="h-4 w-4" />
+      </span>
+      <div className="min-w-0">
+        <dt className="text-xs text-muted-foreground">{label}</dt>
+        <dd
+          className={cn(
+            'truncate text-sm font-semibold tabular-nums',
+            tone && tone !== 'ok' && TONE[tone].text
+          )}
+        >
+          {value}
+        </dd>
       </div>
     </div>
   )

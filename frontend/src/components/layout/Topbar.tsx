@@ -16,7 +16,7 @@ import { Button } from '@/components/ui/button'
 import { useUIStore } from '@/stores/ui-store'
 import { useAuthStore } from '@/stores/auth-store'
 import { StudentPhoto } from '@/components/ui/student-photo'
-import { useSyncStore } from '@/stores/sync-store'
+import { useSyncStore, lastExchangeAt } from '@/stores/sync-store'
 import { getInitials } from '@/lib/utils'
 import { HamburgerMenuIcon } from '@radix-ui/react-icons'
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
@@ -39,7 +39,7 @@ export function Topbar({ title }: TopbarProps) {
   // règle que l'écran Synchronisation, sinon les deux se contredisaient).
   const isSyncing = useSyncStore((s) => s.isSyncing && Object.values(s.entityStatus ?? {}).some((st) => st?.syncing))
   const pendingCount = useSyncStore((s) => s.pendingCount)
-  const lastSyncAt = useSyncStore((s) => s.lastSyncAt)
+  const lastSyncAt = useSyncStore(lastExchangeAt)
   const tenant = useUIStore((s) => s.tenant)
   const queryClient = useQueryClient()
   const [manualBusy, setManualBusy] = useState(false)

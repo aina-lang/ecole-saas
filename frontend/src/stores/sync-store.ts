@@ -13,6 +13,12 @@ interface SyncState {
   pendingCount: number
   conflictCount: number
   lastSyncAt: string | null
+  /**
+   * Dernière fois qu'un flux a rattrapé le serveur sans erreur — pour
+   * l'affichage seulement (lastSyncAt, lui, déclenche le rafraîchissement des
+   * écrans et ne bouge qu'à la réception de documents).
+   */
+  lastUpToDateAt: string | null
   /** Dernier échange HTTP avec CouchDB (même sans document) — pour le chien de garde. */
   lastContactAt: number | null
   isSyncing: boolean
@@ -27,6 +33,7 @@ interface SyncState {
   setConflicts: (count: number) => void
   setSyncing: (syncing: boolean) => void
   setLastSync: (timestamp: string) => void
+  markUpToDate: () => void
   setEntityStatus: (entityType: string, status: Partial<EntitySyncStatus>) => void
   setError: (error: string | null) => void
   reset: () => void
@@ -47,6 +54,7 @@ export const useSyncStore = create<SyncState>((set) => ({
   pendingCount: 0,
   conflictCount: 0,
   lastSyncAt: null,
+  lastUpToDateAt: null,
   lastContactAt: null,
   isSyncing: false,
   entityStatus: initialEntityStatus,
@@ -73,6 +81,8 @@ export const useSyncStore = create<SyncState>((set) => ({
   setLastSync: (timestamp: string) =>
     set({ lastSyncAt: timestamp, error: null }),
 
+  markUpToDate: () => set({ lastUpToDateAt: new Date().toISOString() }),
+
   setEntityStatus: (entityType: string, status: Partial<EntitySyncStatus>) =>
     set((state) => ({
       entityStatus: {
@@ -88,8 +98,16 @@ export const useSyncStore = create<SyncState>((set) => ({
       pendingCount: 0,
       conflictCount: 0,
       lastSyncAt: null,
+      lastUpToDateAt: null,
       isSyncing: false,
       entityStatus: initialEntityStatus,
       error: null,
     }),
 }))
+
+/** Dernier échange réussi avec le serveur : réception de documents ou rattrapage. */
+export function lastExchangeAt(s: Pick<SyncState, 'lastSyncAt' | 'lastUpToDateAt'>): string | null {
+  if (!s.lastSyncAt) return s.lastUpToDateAt
+  if (!s.lastUpToDateAt) return s.lastSyncAt
+  return s.lastSyncAt > s.lastUpToDateAt ? s.lastSyncAt : s.lastUpToDateAt
+}

@@ -168,8 +168,11 @@ export async function startEntitySync(entityType: EntityType): Promise<PouchDB.R
     store.setEntityStatus(entityType, { syncing: false, error: msg })
   })
 
-  sync.on('paused', async () => {
+  sync.on('paused', async (err?: unknown) => {
     store.touchContact()
+    // Pause sans erreur = flux à jour avec le serveur (avec erreur = coupure,
+    // nouvelle tentative programmée).
+    if (!err) store.markUpToDate()
     store.setSyncing(false)
     store.setEntityStatus(entityType, { syncing: false })
     // Réplication rattrapée : l'éventuelle erreur précédente est levée.
