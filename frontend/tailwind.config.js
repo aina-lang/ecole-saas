@@ -51,6 +51,10 @@ module.exports = {
           DEFAULT: 'hsl(var(--card))',
           foreground: 'hsl(var(--card-foreground))'
         },
+        success: {
+          DEFAULT: 'hsl(var(--success))',
+          foreground: 'hsl(var(--success-foreground))'
+        },
         sidebar: {
           DEFAULT: 'hsl(var(--sidebar))',
           foreground: 'hsl(var(--sidebar-foreground))',
@@ -58,6 +62,10 @@ module.exports = {
           border: 'hsl(var(--sidebar-border))',
           accent: 'hsl(var(--sidebar-accent))'
         }
+      },
+      fontFamily: {
+        // Titres et grands chiffres : caractère marqué, embarquée (hors ligne).
+        display: ['"Bricolage Grotesque Variable"', 'ui-sans-serif', 'system-ui', 'sans-serif']
       },
       borderRadius: {
         lg: 'var(--radius)',

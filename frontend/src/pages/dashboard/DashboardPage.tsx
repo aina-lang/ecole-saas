@@ -148,7 +148,7 @@ export function DashboardPage() {
       value: counts?.totalTeachers ?? 0,
       hint: counts && counts.totalClasses ? `${(counts.totalTeachers / counts.totalClasses).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} par classe` : 'Corps enseignant',
       icon: GraduationCap,
-      tone: 'bg-violet-100 text-violet-700 dark:bg-violet-900/40 dark:text-violet-300',
+      tone: 'bg-success/10 text-success',
       to: '/teachers/list',
     },
     {
@@ -156,7 +156,7 @@ export function DashboardPage() {
       value: counts?.totalClasses ?? 0,
       hint: counts && counts.capacity ? `${counts.totalStudents} / ${counts.capacity} places occupées` : 'Capacité non définie',
       icon: School,
-      tone: 'bg-sky-100 text-sky-700 dark:bg-sky-900/40 dark:text-sky-300',
+      tone: 'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300',
       to: '/classes',
     },
     {
@@ -170,7 +170,7 @@ export function DashboardPage() {
             ? "Sur 30 jours · pas encore d'appel aujourd'hui"
             : 'Aucun appel ces 30 derniers jours',
       icon: ClipboardCheck,
-      tone: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300',
+      tone: 'bg-secondary text-secondary-foreground',
       to: '/attendance',
     },
   ]
@@ -212,7 +212,7 @@ export function DashboardPage() {
                 </span>
                 <div className="min-w-0 flex-1">
                   <p className="text-sm text-muted-foreground">{k.label}</p>
-                  <p className="text-2xl font-semibold tabular-nums tracking-tight">{isLoading ? '…' : k.value}</p>
+                  <p className="font-display text-[26px] font-semibold leading-tight tabular-nums tracking-tight">{isLoading ? '…' : k.value}</p>
                   <p className="line-clamp-2 text-xs text-muted-foreground" title={k.hint}>{isLoading ? ' ' : k.hint}</p>
                 </div>
                 <ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
@@ -240,7 +240,7 @@ export function DashboardPage() {
             <div className="space-y-4">
               <div className="divide-y rounded-lg border bg-muted/30">
                 {([
-                  ['Collecté', finance.totalCollected, finance.counts?.paid ?? 0, 'text-emerald-700 dark:text-emerald-400', TrendingUp],
+                  ['Collecté', finance.totalCollected, finance.counts?.paid ?? 0, 'text-success', TrendingUp],
                   ['En attente', finance.totalPending, finance.counts?.pending ?? 0, 'text-amber-600 dark:text-amber-400', Clock],
                   ['En retard', finance.totalOverdue, finance.counts?.overdue ?? 0, 'text-red-600 dark:text-red-400', AlertTriangle],
                 ] as const).map(([label, value, count, color, Icon]) => (
@@ -268,7 +268,7 @@ export function DashboardPage() {
                     const total = finance.totalCollected + finance.totalPending + finance.totalOverdue || 1
                     return (
                       <>
-                        <div className="h-full bg-emerald-500" style={{ width: `${(finance.totalCollected / total) * 100}%` }} />
+                        <div className="h-full bg-success" style={{ width: `${(finance.totalCollected / total) * 100}%` }} />
                         <div className="h-full bg-amber-400" style={{ width: `${(finance.totalPending / total) * 100}%` }} />
                         <div className="h-full bg-red-500" style={{ width: `${(finance.totalOverdue / total) * 100}%` }} />
                       </>

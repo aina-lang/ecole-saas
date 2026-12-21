@@ -123,7 +123,7 @@ export function SidebarContent({ onItemClick, forceShowLabels }: { onItemClick?:
                     cn(
                       'relative flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors',
                       isActive
-                        ? 'bg-sidebar-foreground/10 text-sidebar-foreground'
+                        ? 'bg-sidebar-accent/10 font-semibold text-sidebar-accent'
                         : 'text-sidebar-muted hover:bg-sidebar-foreground/5 hover:text-sidebar-foreground',
                       !sidebarOpen && !forceShowLabels && 'lg:justify-center lg:px-0'
                     )
