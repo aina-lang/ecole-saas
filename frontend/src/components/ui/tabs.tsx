@@ -16,7 +16,10 @@ const TabsList = React.forwardRef<
     className={cn(
       // Onglets en pastilles : un rail translucide, l'onglet actif est une
       // pastille blanche au texte lagon. Ni trait ni ombre.
-      'inline-flex flex-wrap items-center gap-1 rounded-2xl bg-white/55 p-1 text-muted-foreground backdrop-blur dark:bg-white/5',
+      // Rail collant en haut de la zone qui défile : les onglets restent sous la
+      // main même quand la liste de notes ou de présences est longue. Sur une
+      // ligne, défilement horizontal s'il y a trop d'onglets.
+      'sticky top-0 z-20 inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-2xl bg-[hsl(var(--muted))] p-1 text-muted-foreground ring-1 ring-foreground/[0.04]',
       className
     )}
     {...props}
@@ -31,9 +34,9 @@ const TabsTrigger = React.forwardRef<
   <TabsPrimitive.Trigger
     ref={ref}
     className={cn(
-      'relative inline-flex h-9 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 text-sm font-medium transition-all',
+      'relative inline-flex h-9 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 text-sm font-medium transition-all',
       'hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50',
-      'data-[state=active]:bg-card data-[state=active]:font-semibold data-[state=active]:text-primary',
+      'hover:bg-white/60 dark:hover:bg-white/5 data-[state=active]:bg-primary data-[state=active]:font-semibold data-[state=active]:text-primary-foreground',
       className
     )}
     {...props}
