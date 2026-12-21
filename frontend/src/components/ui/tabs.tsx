@@ -16,10 +16,9 @@ const TabsList = React.forwardRef<
     className={cn(
       // Onglets en pastilles : un rail translucide, l'onglet actif est une
       // pastille blanche au texte lagon. Ni trait ni ombre.
-      // Rail collant en haut de la zone qui défile : les onglets restent sous la
-      // main même quand la liste de notes ou de présences est longue. Sur une
-      // ligne, défilement horizontal s'il y a trop d'onglets.
-      'sticky top-0 z-20 inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-2xl bg-transparent p-0 text-muted-foreground',
+      // Onglets posés sur le fond, sur une ligne (défilement horizontal s'il y
+      // en a trop). Pas collants : sans fond, ils se superposaient au contenu.
+      'inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-2xl bg-transparent p-0 text-muted-foreground',
       className
     )}
     {...props}
