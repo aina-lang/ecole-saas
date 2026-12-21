@@ -156,7 +156,7 @@ export function DashboardPage() {
       value: counts?.totalClasses ?? 0,
       hint: counts && counts.capacity ? `${counts.totalStudents} / ${counts.capacity} places occupées` : 'Capacité non définie',
       icon: School,
-      tone: 'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300',
+      tone: 'bg-highlight/20 text-highlight-foreground',
       to: '/classes',
     },
     {
@@ -269,7 +269,7 @@ export function DashboardPage() {
                     return (
                       <>
                         <div className="h-full bg-success" style={{ width: `${(finance.totalCollected / total) * 100}%` }} />
-                        <div className="h-full bg-amber-400" style={{ width: `${(finance.totalPending / total) * 100}%` }} />
+                        <div className="h-full bg-highlight" style={{ width: `${(finance.totalPending / total) * 100}%` }} />
                         <div className="h-full bg-red-500" style={{ width: `${(finance.totalOverdue / total) * 100}%` }} />
                       </>
                     )
