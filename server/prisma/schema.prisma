@@ -11,7 +11,6 @@ model Tenant {
   name               String
   logoUrl            String?
   primaryColor       String              @default("#2563eb")
-  plan               SubscriptionPlan    @default(FREE)
   status             TenantStatus        @default(TRIAL)
   createdAt          DateTime            @default(now())
   updatedAt          DateTime            @updatedAt
@@ -664,18 +663,11 @@ model SyncJob {
   @@map("sync_jobs")
 }
 
-enum SubscriptionPlan {
-  FREE
-  STARTER
-  PROFESSIONAL
-  ENTERPRISE
-}
-
 enum TenantStatus {
   ACTIVE
   SUSPENDED
   TRIAL
-  /// Essai expiré ou paiement Stripe en échec — accès en lecture seule
+  /// Essai ou licence expiré — accès en lecture seule
   /// (aucune création/modification/suppression) jusqu'à régularisation.
   PAST_DUE
   CANCELLED
@@ -818,9 +810,36 @@ model License {
   activatedAt DateTime?
   revokedAt   DateTime?
   tenant      Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  payments    LicensePayment[]
 
   @@index([tenantId])
   @@map("licenses")
+}
+
+/// Règlement d'une licence, reçu hors de l'application (mobile money, virement…)
+/// et saisi par l'éditeur à l'émission du code (scripts/license-issue.mjs).
+model LicensePayment {
+  id        String               @id @default(cuid())
+  licenseId String
+  /// Montant en ariary.
+  amount    Int
+  method    LicensePaymentMethod
+  paidAt    DateTime
+  /// Référence de la transaction (n° mobile money, de virement…), si connue.
+  reference String?
+  createdAt DateTime             @default(now())
+  license   License              @relation(fields: [licenseId], references: [id], onDelete: Cascade)
+
+  @@index([licenseId])
+  @@map("license_payments")
+}
+
+enum LicensePaymentMethod {
+  MOBILE_MONEY
+  BANK_TRANSFER
+  CASH
+  CHEQUE
+  OTHER
 }
 
 // Configuration du calcul des moyennes (types d'évaluation inclus...).

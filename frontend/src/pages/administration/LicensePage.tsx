@@ -25,7 +25,29 @@ interface LicenseStatus {
   limits: { maxStudents: number; maxTeachers: number; maxStorageMb: number; unlimited: boolean }
   usage: { students: number; teachers: number }
   license: { code: string; email: string; issuedAt: string; expiresAt: string; activatedAt: string | null } | null
+  history?: LicenseHistoryItem[]
 }
+
+type PaymentMethod = 'MOBILE_MONEY' | 'BANK_TRANSFER' | 'CASH' | 'CHEQUE' | 'OTHER'
+
+interface LicenseHistoryItem {
+  code: string
+  issuedAt: string
+  expiresAt: string
+  activatedAt: string | null
+  revokedAt: string | null
+  payments: { amount: number; method: PaymentMethod; paidAt: string; reference: string | null }[]
+}
+
+const METHOD_LABEL: Record<PaymentMethod, string> = {
+  MOBILE_MONEY: 'Mobile money',
+  BANK_TRANSFER: 'Virement',
+  CASH: 'Espèces',
+  CHEQUE: 'Chèque',
+  OTHER: 'Autre',
+}
+
+const ariary = (n: number) => `${n.toLocaleString('fr-FR')} Ar`
 
 const STATUS_BADGE: Record<Status, { label: string; variant: 'default' | 'secondary' | 'destructive' }> = {
   ACTIVE: { label: 'Licence active', variant: 'default' },
@@ -229,6 +251,63 @@ export function LicensePage() {
           </CardContent>
         </Card>
       </div>
+
+      {status?.history && status.history.length > 0 && (
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base">Historique des licences et des paiements</CardTitle>
+            <CardDescription>Chaque code émis pour votre établissement, avec le règlement correspondant.</CardDescription>
+          </CardHeader>
+          <CardContent className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="text-left text-xs text-muted-foreground">
+                <tr className="border-b">
+                  <th className="py-2 pr-4 font-medium">Code</th>
+                  <th className="py-2 pr-4 font-medium">Validité</th>
+                  <th className="py-2 pr-4 font-medium">Règlement</th>
+                  <th className="py-2 font-medium">État</th>
+                </tr>
+              </thead>
+              <tbody>
+                {status.history.map((l) => (
+                  <tr key={l.code} className="border-b align-top last:border-0">
+                    <td className="py-2 pr-4 font-mono text-xs">{l.code}</td>
+                    <td className="whitespace-nowrap py-2 pr-4">
+                      {formatDate(l.issuedAt)} → {formatDate(l.expiresAt)}
+                    </td>
+                    <td className="py-2 pr-4">
+                      {l.payments.length === 0 ? (
+                        <span className="text-muted-foreground">Offerte</span>
+                      ) : (
+                        l.payments.map((p, i) => (
+                          <div key={i} className="whitespace-nowrap">
+                            <span className="font-medium tabular-nums">{ariary(p.amount)}</span>
+                            <span className="text-muted-foreground">
+                              {' '}· {METHOD_LABEL[p.method]} · {formatDate(p.paidAt)}
+                              {p.reference ? ` · réf. ${p.reference}` : ''}
+                            </span>
+                          </div>
+                        ))
+                      )}
+                    </td>
+                    <td className="py-2">
+                      {l.revokedAt ? (
+                        <Badge variant="destructive">Révoquée</Badge>
+                      ) : new Date(l.expiresAt).getTime() < Date.now() ? (
+                        <Badge variant="secondary">Expirée</Badge>
+                      ) : l.activatedAt ? (
+                        <Badge>Activée</Badge>
+                      ) : (
+                        <Badge variant="outline">À activer</Badge>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </CardContent>
+        </Card>
+      )}
     </div>
   )
 }

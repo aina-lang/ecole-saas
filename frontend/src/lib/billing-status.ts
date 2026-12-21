@@ -73,3 +73,49 @@ export function isReadOnly(): boolean {
   }
   return false
 }
+
+// ── Avertissement avant l'échéance ─────────────────────────────────────────
+// Rappels à 30, 7 puis 1 jour de la fin de la licence ou de l'essai. Chaque
+// palier se ferme d'un clic ; le suivant réapparaît de lui-même.
+
+export const WARNING_THRESHOLDS = [30, 7, 1] as const
+export type WarningThreshold = (typeof WARNING_THRESHOLDS)[number]
+
+export interface ExpiryWarning {
+  status: 'ACTIVE' | 'TRIAL'
+  expiresAt: string
+  /** Jours entiers restants (1 = expire dans moins de 24 h). */
+  daysLeft: number
+  /** Le palier atteint : 30, 7 ou 1. */
+  threshold: WarningThreshold
+}
+
+/** Pur : l'avertissement dû pour ce statut à cet instant, ou null. */
+export function expiryWarningAt(cached: CachedBilling | null, now: number): ExpiryWarning | null {
+  if (!cached?.expiresAt) return null
+  if (cached.status !== 'ACTIVE' && cached.status !== 'TRIAL') return null
+  const msLeft = new Date(cached.expiresAt).getTime() - now
+  if (!(msLeft > 0)) return null
+  const daysLeft = Math.ceil(msLeft / 86_400_000)
+  // Le plus petit palier encore ≥ daysLeft : 12 jours → 30, 5 jours → 7, 1 jour → 1.
+  const threshold = [...WARNING_THRESHOLDS].reverse().find((t) => daysLeft <= t)
+  if (!threshold) return null
+  return { status: cached.status, expiresAt: cached.expiresAt, daysLeft, threshold }
+}
+
+function dismissKey(): string {
+  return `${cacheKey()}_warning_dismissed`
+}
+
+/** L'avertissement à afficher maintenant, sauf si son palier a été fermé. */
+export function getExpiryWarning(): ExpiryWarning | null {
+  const warning = expiryWarningAt(getCachedBilling(), trustedNow())
+  if (!warning) return null
+  const dismissed = getDurable<string>(dismissKey())
+  return dismissed === `${warning.expiresAt}|${warning.threshold}` ? null : warning
+}
+
+/** Ferme le palier courant ; une nouvelle échéance (renouvellement) le rouvre. */
+export function dismissExpiryWarning(warning: ExpiryWarning): void {
+  setDurable(dismissKey(), `${warning.expiresAt}|${warning.threshold}`)
+}

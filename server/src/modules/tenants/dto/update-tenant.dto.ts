@@ -1,6 +1,8 @@
-import { IsString, IsOptional, IsEnum } from 'class-validator';
-import { SubscriptionPlan, TenantStatus } from '@prisma/client';
+import { IsString, IsOptional } from 'class-validator';
 
+// Le statut et l'échéance n'en font pas partie : ils ne changent que par
+// l'activation d'un code de licence. Avec forbidNonWhitelisted (main.ts),
+// une requête qui tente de les envoyer est refusée.
 export class UpdateTenantDto {
   @IsOptional()
   @IsString()
@@ -13,12 +15,4 @@ export class UpdateTenantDto {
   @IsOptional()
   @IsString()
   primaryColor?: string;
-
-  @IsOptional()
-  @IsEnum(SubscriptionPlan)
-  plan?: SubscriptionPlan;
-
-  @IsOptional()
-  @IsEnum(TenantStatus)
-  status?: TenantStatus;
 }

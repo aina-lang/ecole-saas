@@ -42,7 +42,7 @@ export const DOWNLOADS = {
 
 /**
  * Essai gratuit ouvert à la création de l'établissement.
- * Source : server/src/modules/auth/auth.service.ts (plan STARTER, 14 jours)
+ * Source : server/src/modules/auth/auth.service.ts (14 jours, 200 élèves et 30 enseignants)
  * et license.service.ts (activation d'un code → limites levées).
  */
 export const TRIAL = {

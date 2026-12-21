@@ -24,7 +24,6 @@ const PASSWORD_HASH_ROUNDS = 12
 const TENANTS = [
   {
     name: 'Lycée Victor Hugo',
-    plan: 'STARTER' as const,
     status: 'ACTIVE' as const,
     maxStudents: 500,
     maxTeachers: 50,
@@ -46,7 +45,6 @@ const TENANTS = [
   },
   {
     name: 'Collège Jean Jaurès',
-    plan: 'PROFESSIONAL' as const,
     status: 'ACTIVE' as const,
     maxStudents: 800,
     maxTeachers: 80,
@@ -68,7 +66,6 @@ const TENANTS = [
   },
   {
     name: 'École Primaire Les Mimosas',
-    plan: 'FREE' as const,
     status: 'TRIAL' as const,
     trialEndsAt: new Date('2026-09-30'),
     maxStudents: 150,
@@ -240,13 +237,16 @@ async function seedTenant(tenantConfig: typeof TENANTS[number], tenantIndex: num
   const tenant = await prisma.tenant.create({
     data: {
       name: tenantConfig.name,
-      plan: tenantConfig.plan,
       status: tenantConfig.status,
       maxStudents: tenantConfig.maxStudents,
       maxTeachers: tenantConfig.maxTeachers,
       maxStorageMb: tenantConfig.maxStorageMb,
       trialEndsAt: (tenantConfig as any).trialEndsAt,
-      settings: tenantConfig.settings,
+      // Jamais ACTIVE sans échéance : un an de licence pour les démos actives.
+      currentPeriodEnd:
+        tenantConfig.status === 'ACTIVE'
+          ? new Date(new Date().setFullYear(new Date().getFullYear() + 1))
+          : undefined,      settings: tenantConfig.settings,
     },
   })
 

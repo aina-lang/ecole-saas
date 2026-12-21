@@ -9,7 +9,7 @@ export const UNLIMITED = 1_000_000;
 // Le modèle commercial : un code de licence ANNUEL, émis par l'éditeur pour
 // un établissement (identifié par l'e-mail de son admin) après paiement hors
 // app — mobile money, virement… — dicté ou envoyé par SMS, puis saisi dans
-// l'app et vérifié ici. Pas de plan ni de quota : élèves et enseignants
+// l'app et vérifié ici. Aucune limite : élèves et enseignants
 // illimités. L'activation demande une connexion ; ensuite le statut est mis
 // en cache côté client et l'app fonctionne hors ligne toute l'année.
 @Injectable()
@@ -43,7 +43,6 @@ export class LicenseService {
         where: { id: tenantId },
         data: {
           status: 'ACTIVE',
-          plan: 'PROFESSIONAL',
           currentPeriodEnd: license.expiresAt,
           // Illimité : les colonnes de quota existent encore, on les neutralise.
           maxStudents: UNLIMITED,
@@ -64,7 +63,7 @@ export class LicenseService {
         maxStudents: true, maxTeachers: true, maxStorageMb: true, licenseKey: true,
       },
     });
-    const [studentCount, teacherCount, license] = await Promise.all([
+    const [studentCount, teacherCount, license, history] = await Promise.all([
       this.prisma.student.count({ where: { tenantId, deletedAt: null } }),
       this.prisma.teacher.count({ where: { tenantId } }),
       tenant.licenseKey
@@ -73,6 +72,17 @@ export class LicenseService {
             select: { code: true, email: true, issuedAt: true, expiresAt: true, activatedAt: true },
           })
         : null,
+      this.prisma.license.findMany({
+        where: { tenantId },
+        orderBy: { issuedAt: 'desc' },
+        select: {
+          code: true, issuedAt: true, expiresAt: true, activatedAt: true, revokedAt: true,
+          payments: {
+            orderBy: { paidAt: 'asc' },
+            select: { amount: true, method: true, paidAt: true, reference: true },
+          },
+        },
+      }),
     ]);
     return {
       tenantId: tenant.id,
@@ -89,6 +99,9 @@ export class LicenseService {
       license: license
         ? { code: formatLicenseCode(license.code), email: license.email, issuedAt: license.issuedAt, expiresAt: license.expiresAt, activatedAt: license.activatedAt }
         : null,
+      // Toutes les licences de l'établissement, la plus récente d'abord, avec
+      // leurs règlements : l'historique affiché sur la page Licence.
+      history: history.map((l) => ({ ...l, code: formatLicenseCode(l.code) })),
     };
   }
 
@@ -100,10 +113,19 @@ export class LicenseService {
       where: { status: 'TRIAL', trialEndsAt: { lt: now } },
       data: { status: 'PAST_DUE' },
     });
+    // Une école ACTIVE sans échéance ne devrait pas exister (aucun chemin n'en
+    // crée plus) : signalée, pas bloquée, pour ne pas couper un client légitime.
     const licenses = await this.prisma.tenant.updateMany({
       where: { status: 'ACTIVE', currentPeriodEnd: { lt: now } },
       data: { status: 'PAST_DUE' },
     });
+    const noEnd = await this.prisma.tenant.findMany({
+      where: { status: 'ACTIVE', currentPeriodEnd: null },
+      select: { id: true, name: true },
+    });
+    for (const t of noEnd) {
+      this.logger.warn(`Établissement ${t.name} (${t.id}) ACTIVE sans date de fin de licence — à régulariser`);
+    }
     if (trials.count || licenses.count) {
       this.logger.log(`${trials.count} essai(s) et ${licenses.count} licence(s) expiré(s) — passage en lecture seule`);
     }

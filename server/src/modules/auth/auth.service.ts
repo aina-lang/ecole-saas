@@ -45,7 +45,7 @@ export class AuthService {
 
     const passwordHash = await bcrypt.hash(dto.adminPassword, 12);
 
-    // Essai gratuit de 14 jours avec les limites du plan STARTER — pas
+    // Essai gratuit de 14 jours, limité à 200 élèves et 30 enseignants — pas
     // de licence tant qu'une clé n'a pas été activée depuis Paramètres > Licence.
     // Passé trialEndsAt, le cron LicenseService.expireOverdue() bascule
     // le tenant en PAST_DUE (lecture seule) s'il n'a toujours pas payé.
@@ -56,7 +56,6 @@ export class AuthService {
       const tenant = await tx.tenant.create({
         data: {
           name: dto.schoolName,
-          plan: 'STARTER',
           status: 'TRIAL',
           trialEndsAt,
           registrationDeviceId: dto.deviceId,

@@ -221,6 +221,8 @@ En cas de modification du même élève/note/paiement sur deux appareils différ
 - Pour obtenir une licence, indiquez à votre fournisseur l'**adresse e-mail de l'administrateur** de l'établissement. Après règlement (mobile money, virement…), il vous transmet un **code de licence** de 16 caractères (format `XXXX-XXXX-XXXX-XXXX`), dictable par téléphone ou envoyé par SMS.
 - Saisissez le code dans le champ prévu et cliquez **Activer la licence**. L'activation demande une connexion internet (une seule fois) ; l'application fonctionne ensuite hors ligne toute l'année.
 - La licence est **annuelle** et **sans limite** d'élèves ni d'enseignants ; sa **date d'expiration** est affichée sur la page. Avant l'échéance, demandez une nouvelle clé et activez-la de la même façon.
+- Un **rappel** s'affiche en haut de l'application **30 jours**, **7 jours** puis **1 jour** avant la fin de la licence ou de l'essai. Chaque rappel peut être fermé ; le suivant réapparaît à son tour.
+- Le code est aussi **envoyé par e-mail** à l'adresse de l'administrateur. Le bas de la page Licence garde l'**historique** des codes émis pour l'établissement, avec leur règlement (montant, moyen de paiement, date).
 - Un code n'est valable que pour l'établissement pour lequel il a été émis ; un code inconnu, expiré ou révoqué est refusé avec un message explicite.
 
 ---

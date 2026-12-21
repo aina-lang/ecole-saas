@@ -1,6 +1,11 @@
-import { Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  ForbiddenException,
+} from '@nestjs/common';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { UpdateTenantDto } from './dto/update-tenant.dto';
+import { statusFromDates } from '../license/billing-state';
 
 @Injectable()
 export class TenantsService {
@@ -11,8 +16,9 @@ export class TenantsService {
       select: {
         id: true,
         name: true,
-        plan: true,
         status: true,
+        trialEndsAt: true,
+        currentPeriodEnd: true,
         createdAt: true,
         maxStudents: true,
         _count: { select: { users: true, students: true } },
@@ -55,18 +61,25 @@ export class TenantsService {
     return tenant;
   }
 
+  // Seuls le nom, le logo et la couleur : le statut et l'échéance ne changent
+  // que par l'activation d'un code de licence (LicenseService.activate).
   async update(id: string, dto: UpdateTenantDto) {
     const tenant = await this.prisma.tenant.findUnique({ where: { id } });
     if (!tenant) throw new NotFoundException('Établissement non trouvé');
-    return this.prisma.tenant.update({ where: { id }, data: dto });
+    const { name, logoUrl, primaryColor } = dto;
+    return this.prisma.tenant.update({
+      where: { id },
+      data: { name, logoUrl, primaryColor },
+    });
   }
 
   async createAcademicYear(id: string, label: string) {
-    const startYear = parseInt(label.split('-')[0], 10) || new Date().getFullYear();
+    const startYear =
+      parseInt(label.split('-')[0], 10) || new Date().getFullYear();
 
     await this.prisma.academicYear.updateMany({
       where: { tenantId: id, isCurrent: true },
-      data: { isCurrent: false }
+      data: { isCurrent: false },
     });
 
     const existing = await this.prisma.academicYear.findUnique({
@@ -90,8 +103,8 @@ export class TenantsService {
         label,
         startDate: new Date(startYear, 8, 1),
         endDate: new Date(startYear + 1, 6, 30),
-        isCurrent: true
-      }
+        isCurrent: true,
+      },
     });
   }
 
@@ -104,10 +117,17 @@ export class TenantsService {
     });
   }
 
+  // Lever une suspension rend le statut que les dates justifient : licence en
+  // cours, essai en cours, sinon lecture seule. Jamais ACTIVE sans échéance.
   async activate(id: string) {
+    const tenant = await this.prisma.tenant.findUnique({
+      where: { id },
+      select: { currentPeriodEnd: true, trialEndsAt: true },
+    });
+    if (!tenant) throw new NotFoundException('Établissement non trouvé');
     return this.prisma.tenant.update({
       where: { id },
-      data: { status: 'ACTIVE', suspendedAt: null },
+      data: { status: statusFromDates(tenant), suspendedAt: null },
     });
   }
 
@@ -121,6 +141,11 @@ export class TenantsService {
         _sum: { paidAmount: true },
       }),
     ]);
-    return { students, teachers, classes, totalRevenue: payments._sum.paidAmount || 0 };
+    return {
+      students,
+      teachers,
+      classes,
+      totalRevenue: payments._sum.paidAmount || 0,
+    };
   }
 }

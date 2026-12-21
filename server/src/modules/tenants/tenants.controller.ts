@@ -1,10 +1,28 @@
-import { Controller, Get, Post, Patch, Param, Body, UseGuards } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Post,
+  Patch,
+  Param,
+  Body,
+  UseGuards,
+  ForbiddenException,
+} from '@nestjs/common';
 import { TenantsService } from './tenants.service';
 import { UpdateTenantDto } from './dto/update-tenant.dto';
 import { AuthGuard } from '@nestjs/passport';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
+
+type RequestUser = { tenantId: string; role: string };
+
+/** Un administrateur n'agit que sur son propre établissement ; l'éditeur (SUPER_ADMIN) sur tous. */
+export function assertOwnTenant(user: RequestUser, id: string): void {
+  if (user.role !== 'SUPER_ADMIN' && user.tenantId !== id) {
+    throw new ForbiddenException('Accès interdit à cet établissement');
+  }
+}
 
 @Controller('tenants')
 @UseGuards(AuthGuard('jwt'), RolesGuard)
@@ -26,19 +44,26 @@ export class TenantsController {
 
   @Get(':id')
   @Roles('SUPER_ADMIN', 'ADMIN')
-  findById(@Param('id') id: string) {
+  findById(@Param('id') id: string, @CurrentUser() user: RequestUser) {
+    assertOwnTenant(user, id);
     return this.tenantsService.findById(id);
   }
 
   @Get(':id/stats')
   @Roles('SUPER_ADMIN', 'ADMIN')
-  getStats(@Param('id') id: string) {
+  getStats(@Param('id') id: string, @CurrentUser() user: RequestUser) {
+    assertOwnTenant(user, id);
     return this.tenantsService.getStats(id);
   }
 
   @Patch(':id')
   @Roles('SUPER_ADMIN', 'ADMIN')
-  update(@Param('id') id: string, @Body() dto: UpdateTenantDto) {
+  update(
+    @Param('id') id: string,
+    @Body() dto: UpdateTenantDto,
+    @CurrentUser() user: RequestUser,
+  ) {
+    assertOwnTenant(user, id);
     return this.tenantsService.update(id, dto);
   }
 
@@ -46,8 +71,10 @@ export class TenantsController {
   @Roles('SUPER_ADMIN', 'ADMIN')
   createAcademicYear(
     @Param('id') id: string,
-    @Body() body: { label: string }
+    @Body() body: { label: string },
+    @CurrentUser() user: RequestUser,
   ) {
+    assertOwnTenant(user, id);
     return this.tenantsService.createAcademicYear(id, body.label);
   }
 
