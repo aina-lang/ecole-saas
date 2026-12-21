@@ -54,7 +54,7 @@ export function ModeToggle(): JSX.Element {
       {/* Bouton qui glisse. */}
       <span
         className={cn(
-          'relative z-10 flex h-6 w-6 items-center justify-center rounded-full transition-all duration-500 ease-[cubic-bezier(.34,1.56,.64,1)]',
+          'relative z-10 flex h-6 w-6 items-center justify-center rounded-full transition-all duration-500 [transition-timing-function:cubic-bezier(.34,1.56,.64,1)]',
           dark ? 'translate-x-6 bg-slate-900' : 'translate-x-0 bg-white'
         )}
       >
