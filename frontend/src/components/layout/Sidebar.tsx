@@ -41,7 +41,7 @@ export function Sidebar() {
   return (
     <aside
       className={cn(
-        'relative z-10 hidden flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground transition-all duration-300 lg:flex rounded-l-[14px]',
+        'relative z-10 hidden flex-col border-r border-white/60 glass text-sidebar-foreground dark:border-white/5 transition-all duration-300 lg:flex rounded-l-[14px]',
         sidebarOpen ? 'w-60' : 'w-16'
       )}
     >

@@ -121,19 +121,16 @@ export function SidebarContent({ onItemClick, forceShowLabels }: { onItemClick?:
                   onClick={onItemClick}
                   className={({ isActive }) =>
                     cn(
-                      'relative flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors',
+                      'relative flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-all',
                       isActive
-                        ? 'bg-sidebar-accent/10 font-semibold text-sidebar-accent'
-                        : 'text-sidebar-muted hover:bg-sidebar-foreground/5 hover:text-sidebar-foreground',
+                        ? 'candy font-semibold text-primary-foreground'
+                        : 'text-sidebar-muted hover:bg-primary/[0.07] hover:text-sidebar-foreground',
                       !sidebarOpen && !forceShowLabels && 'lg:justify-center lg:px-0'
                     )
                   }
                 >
                   {({ isActive }) => (
                     <>
-                      {isActive && sidebarOpen && (
-                        <span className="absolute left-0 top-1/2 h-5 w-1 -translate-y-1/2 rounded-r-full bg-sidebar-accent" />
-                      )}
                       <item.icon className="h-[18px] w-[18px] shrink-0" strokeWidth={1.75} />
                       {sidebarOpen && (
                         <span className="flex-1 truncate transition-opacity">
@@ -141,7 +138,7 @@ export function SidebarContent({ onItemClick, forceShowLabels }: { onItemClick?:
                         </span>
                       )}
                       {sidebarOpen && count !== undefined && count > 0 && (
-                        <Badge variant="secondary" className="h-5 border-0 bg-sidebar-foreground/10 px-1.5 text-[10px] font-medium text-sidebar-foreground">
+                        <Badge variant="secondary" className={cn('h-5 rounded-full border-0 px-1.5 text-[10px] font-semibold', isActive ? 'bg-white/25 text-primary-foreground hover:bg-white/25' : 'bg-primary/10 text-primary hover:bg-primary/10')}>
                           {count}
                         </Badge>
                       )}
