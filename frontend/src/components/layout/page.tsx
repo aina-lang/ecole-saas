@@ -57,7 +57,14 @@ export function PageHeader({ title, description, backTo, actions, className }: P
 
 export function FilterBar({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <div className={cn('flex flex-wrap items-center gap-2', className)}>
+    <div className={cn(
+        'flex flex-wrap items-center gap-2',
+        // Posés directement sur le fond mesh : champs et filtres en blanc plein,
+        // un seul niveau de couleur (pas de gris sur verre).
+        '[&_input]:bg-card [&_input]:ring-1 [&_input]:ring-black/[0.06] dark:[&_input]:ring-white/10',
+        '[&_[role=combobox]]:bg-card [&_[role=combobox]]:ring-1 [&_[role=combobox]]:ring-black/[0.06] [&_[role=combobox]:hover]:bg-card dark:[&_[role=combobox]]:ring-white/10',
+        className
+      )}>
       {children}
     </div>
   )
