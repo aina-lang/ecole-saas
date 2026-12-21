@@ -179,7 +179,7 @@ export function DashboardPage() {
   const hasMonthly = (finance?.monthlyCollection ?? []).some((m) => m.amount > 0)
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {/* En-tête */}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
@@ -205,8 +205,8 @@ export function DashboardPage() {
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {kpis.map((k) => (
           <Link key={k.label} to={k.to} className="group">
-            <Card className="h-full transition-all group-hover:-translate-y-0.5 group-hover:shadow-md">
-              <CardContent className="flex items-start gap-4 p-5">
+            <Card className="h-full rounded-lg shadow-none transition-colors group-hover:border-primary/40">
+              <CardContent className="flex items-start gap-3 p-4">
                 <span className={cn('flex h-11 w-11 shrink-0 items-center justify-center rounded-lg', k.tone)}>
                   <k.icon className="h-5 w-5" />
                 </span>
@@ -224,8 +224,8 @@ export function DashboardPage() {
 
       {/* Finances */}
       {!loadingFinance && finance && (
-        <Card>
-          <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0 pb-4">
+        <Card className="rounded-lg shadow-none">
+          <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0 p-4 pb-3">
             <CardTitle className="flex items-center gap-2 text-base">
               <Wallet className="h-4 w-4 text-muted-foreground" />
               Finances
@@ -236,7 +236,7 @@ export function DashboardPage() {
               </Link>
             </Button>
           </CardHeader>
-          <CardContent className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+          <CardContent className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] p-4 pt-0">
             <div className="space-y-4">
               <div className="divide-y rounded-lg border bg-muted/30">
                 {([
@@ -306,16 +306,16 @@ export function DashboardPage() {
         </Card>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid gap-4 lg:grid-cols-3">
         {/* Effectifs par classe */}
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
+        <Card className="rounded-lg shadow-none">
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 p-4 pb-3">
             <CardTitle className="text-base">Effectifs par classe</CardTitle>
             <Button variant="ghost" size="sm" asChild>
               <Link to="/classes">Toutes <ArrowRight className="ml-1 h-3.5 w-3.5" /></Link>
             </Button>
           </CardHeader>
-          <CardContent className="space-y-3">
+          <CardContent className="space-y-3 p-4 pt-0">
             {!counts?.classFill?.length ? (
               <p className="text-sm text-muted-foreground">Aucune classe créée.</p>
             ) : (
@@ -344,14 +344,14 @@ export function DashboardPage() {
         </Card>
 
         {/* Paiements récents */}
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
+        <Card className="rounded-lg shadow-none">
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 p-4 pb-3">
             <CardTitle className="text-base">Paiements récents</CardTitle>
             <Button variant="ghost" size="sm" asChild>
               <Link to="/finances/payments">Tous <ArrowRight className="ml-1 h-3.5 w-3.5" /></Link>
             </Button>
           </CardHeader>
-          <CardContent className="space-y-1">
+          <CardContent className="space-y-1 p-4 pt-0">
             {!finance || finance.recentPayments.length === 0 ? (
               <p className="text-sm text-muted-foreground">Aucun paiement récent.</p>
             ) : (
@@ -374,8 +374,8 @@ export function DashboardPage() {
         </Card>
 
         {/* Retards */}
-        <Card className={cn(finance && finance.overduePayments.length > 0 && 'border-red-200 dark:border-red-900/60')}>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
+        <Card className={cn('rounded-lg shadow-none', finance && finance.overduePayments.length > 0 && 'border-red-200 dark:border-red-900/60')}>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 p-4 pb-3">
             <CardTitle className="flex items-center gap-2 text-base">
               <AlertTriangle className={cn('h-4 w-4', finance && finance.overduePayments.length > 0 ? 'text-red-600 dark:text-red-400' : 'text-muted-foreground')} />
               Paiements en retard
@@ -386,7 +386,7 @@ export function DashboardPage() {
               )}
             </CardTitle>
           </CardHeader>
-          <CardContent className="space-y-1">
+          <CardContent className="space-y-1 p-4 pt-0">
             {!finance || finance.overduePayments.length === 0 ? (
               <p className="text-sm text-muted-foreground">Aucun retard de paiement.</p>
             ) : (
@@ -415,11 +415,11 @@ export function DashboardPage() {
       </div>
 
       {/* Actions rapides */}
-      <Card>
-        <CardHeader className="pb-3">
+      <Card className="rounded-lg shadow-none">
+        <CardHeader className="p-4 pb-3">
           <CardTitle className="text-base">Actions rapides</CardTitle>
         </CardHeader>
-        <CardContent>
+        <CardContent className="p-4 pt-0">
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
             {quickActions.map((a) => (
               <Link
@@ -427,7 +427,7 @@ export function DashboardPage() {
                 to={a.path}
                 className="group flex flex-col items-center gap-2 rounded-lg border bg-muted/30 p-4 text-center text-sm font-medium transition-colors hover:border-primary/40 hover:bg-accent"
               >
-                <span className="flex h-9 w-9 items-center justify-center rounded-md bg-background text-primary shadow-sm transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
+                <span className="flex h-9 w-9 items-center justify-center rounded-md border bg-background text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
                   <a.icon className="h-4 w-4" />
                 </span>
                 {a.label}
