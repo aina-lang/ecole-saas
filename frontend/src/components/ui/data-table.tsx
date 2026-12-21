@@ -157,7 +157,7 @@ export function DataTable<T>({
             <div key={column.key} className="min-w-[180px] flex-1">
               {column.filterType === 'select' && column.filterOptions ? (
                 <select
-                  className="h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm"
+                  className="h-9 w-full rounded-xl border border-input bg-white/70 px-3 py-1 text-sm dark:bg-white/5"
                   value={filters[column.key] ?? ''}
                   onChange={(e) => {
                     onFilterChange(column.key, e.target.value)
@@ -183,7 +183,7 @@ export function DataTable<T>({
       )}
 
       {selectedIds.size > 0 && onBulkDelete && (
-        <div className="flex items-center justify-between rounded-md border bg-muted/40 px-4 py-2 text-sm">
+        <div className="flex items-center justify-between rounded-xl bg-primary/[0.06] px-4 py-2 text-sm">
           <span>{selectedIds.size} {bulkDeleteLabel} sélectionné(s)</span>
           <ConfirmDialog
             open={bulkDeleteOpen}
@@ -204,7 +204,7 @@ export function DataTable<T>({
         </div>
       )}
 
-      <div className="overflow-hidden rounded-md border">
+      <div className="glass overflow-hidden rounded-2xl">
         <Table>
           <TableHeader>
             <TableRow>

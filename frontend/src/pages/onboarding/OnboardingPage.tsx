@@ -246,7 +246,7 @@ export function OnboardingPage() {
                 </p>
                 <div className="grid grid-cols-2 gap-3">
                   {MODULES.map(({ icon: Icon, title: t, desc }) => (
-                    <div key={t} className="flex items-start gap-3.5 p-4 rounded-xl border bg-card">
+                    <div key={t} className="flex items-start gap-3.5 p-4 glass rounded-2xl">
                       <div className="w-10 h-10 rounded-[10px] bg-accent text-accent-foreground flex items-center justify-center shrink-0">
                         <Icon className="w-5 h-5" />
                       </div>

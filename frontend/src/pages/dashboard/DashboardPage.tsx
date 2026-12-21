@@ -205,7 +205,7 @@ export function DashboardPage() {
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {kpis.map((k) => (
           <Link key={k.label} to={k.to} className="group">
-            <Card className="h-full rounded-lg shadow-none transition-colors group-hover:border-primary/40">
+            <Card className="h-full transition-colors group-hover:bg-white/90 dark:group-hover:bg-white/10">
               <CardContent className="flex items-start gap-3 p-4">
                 <span className={cn('flex h-11 w-11 shrink-0 items-center justify-center rounded-lg', k.tone)}>
                   <k.icon className="h-5 w-5" />
@@ -224,7 +224,7 @@ export function DashboardPage() {
 
       {/* Finances */}
       {!loadingFinance && finance && (
-        <Card className="rounded-lg shadow-none">
+        <Card>
           <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0 p-4 pb-3">
             <CardTitle className="flex items-center gap-2 text-base">
               <Wallet className="h-4 w-4 text-muted-foreground" />
@@ -308,7 +308,7 @@ export function DashboardPage() {
 
       <div className="grid gap-4 lg:grid-cols-3">
         {/* Effectifs par classe */}
-        <Card className="rounded-lg shadow-none">
+        <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 p-4 pb-3">
             <CardTitle className="text-base">Effectifs par classe</CardTitle>
             <Button variant="ghost" size="sm" asChild>
@@ -344,7 +344,7 @@ export function DashboardPage() {
         </Card>
 
         {/* Paiements récents */}
-        <Card className="rounded-lg shadow-none">
+        <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 p-4 pb-3">
             <CardTitle className="text-base">Paiements récents</CardTitle>
             <Button variant="ghost" size="sm" asChild>
@@ -374,7 +374,7 @@ export function DashboardPage() {
         </Card>
 
         {/* Retards */}
-        <Card className={cn('rounded-lg shadow-none', finance && finance.overduePayments.length > 0 && 'border-red-200 dark:border-red-900/60')}>
+        <Card className={cn(finance && finance.overduePayments.length > 0 && 'border-red-200 dark:border-red-900/60')}>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 p-4 pb-3">
             <CardTitle className="flex items-center gap-2 text-base">
               <AlertTriangle className={cn('h-4 w-4', finance && finance.overduePayments.length > 0 ? 'text-red-600 dark:text-red-400' : 'text-muted-foreground')} />
@@ -415,7 +415,7 @@ export function DashboardPage() {
       </div>
 
       {/* Actions rapides */}
-      <Card className="rounded-lg shadow-none">
+      <Card>
         <CardHeader className="p-4 pb-3">
           <CardTitle className="text-base">Actions rapides</CardTitle>
         </CardHeader>
@@ -427,7 +427,7 @@ export function DashboardPage() {
                 to={a.path}
                 className="group flex flex-col items-center gap-2 rounded-lg border bg-muted/30 p-4 text-center text-sm font-medium transition-colors hover:border-primary/40 hover:bg-accent"
               >
-                <span className="flex h-9 w-9 items-center justify-center rounded-md border bg-background text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
+                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
                   <a.icon className="h-4 w-4" />
                 </span>
                 {a.label}

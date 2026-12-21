@@ -32,7 +32,7 @@ export function PromotionsPage({ defaultTab }: { defaultTab?: string }) {
         </p>
       </div>
 
-      <ol className="grid gap-3 rounded-lg border bg-card p-3 sm:grid-cols-2 lg:grid-cols-4" aria-label="Étapes du processus">
+      <ol className="grid gap-3 glass rounded-2xl p-3 sm:grid-cols-2 lg:grid-cols-4" aria-label="Étapes du processus">
         {STEPS.map((step, i) => {
           const done = i < currentIndex
           const active = i === currentIndex

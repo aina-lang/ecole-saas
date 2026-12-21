@@ -120,7 +120,7 @@ export function FinanceDashboardPage() {
 
       {/* Summary cards */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Card className="transition-shadow hover:shadow-md">
+        <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">
               Collecté ce mois
@@ -135,7 +135,7 @@ export function FinanceDashboardPage() {
           </CardContent>
         </Card>
 
-        <Card className="transition-shadow hover:shadow-md">
+        <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">En attente</CardTitle>
             <TimerIcon className="h-4 w-4 text-amber-500" />
@@ -148,7 +148,7 @@ export function FinanceDashboardPage() {
           </CardContent>
         </Card>
 
-        <Card className="transition-shadow hover:shadow-md">
+        <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">En retard</CardTitle>
             <ExclamationTriangleIcon className="h-4 w-4 text-red-600" />
@@ -161,7 +161,7 @@ export function FinanceDashboardPage() {
           </CardContent>
         </Card>
 
-        <Card className="transition-shadow hover:shadow-md">
+        <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">Élèves</CardTitle>
             <PersonIcon className="h-4 w-4 text-muted-foreground" />

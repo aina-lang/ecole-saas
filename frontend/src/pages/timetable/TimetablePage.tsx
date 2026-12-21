@@ -326,7 +326,7 @@ export function TimetablePage() {
       />
 
       {!classId ? (
-        <div className="rounded-lg border bg-card">
+        <div className="glass rounded-2xl">
           <EmptyState
             icon={<CalendarDays className="h-8 w-8" />}
             title="Aucune classe sélectionnée"
@@ -339,7 +339,7 @@ export function TimetablePage() {
         </div>
       ) : (
         <div className="space-y-4">
-          <div className="overflow-auto rounded-lg border bg-card">
+          <div className="overflow-auto glass rounded-2xl">
             <div className="flex min-w-[860px]">
               {/* Colonne des heures */}
               <div className="relative shrink-0 border-r bg-muted/30" style={{ width: TIME_COL_W }}>

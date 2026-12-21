@@ -150,7 +150,7 @@ export function InboxPage() {
         </div>
       </FilterBar>
 
-      <div className="flex h-[calc(100vh-18rem)] min-h-[320px] flex-col overflow-hidden rounded-lg border bg-card">
+      <div className="flex h-[calc(100vh-18rem)] min-h-[320px] flex-col overflow-hidden glass rounded-2xl">
         <div className="border-b px-6 py-3 text-sm font-medium">
           {activeFolderLabel}
           <span className="ml-2 text-xs font-normal text-muted-foreground">{messages.length} message(s)</span>
