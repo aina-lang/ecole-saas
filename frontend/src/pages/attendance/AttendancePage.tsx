@@ -198,7 +198,7 @@ export function AttendancePage() {
           searchPlaceholder="Rechercher une classe..."
           options={(classes ?? []).map((c) => ({ value: c.id, label: c.name }))}
         />
-        <div className="relative flex-1 min-w-[200px]">
+        <div className="relative w-full max-w-xs">
           <MagnifyingGlassIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
             placeholder="Nom ou matricule..."
@@ -208,7 +208,7 @@ export function AttendancePage() {
           />
         </div>
         <Combobox
-          className="w-[160px]"
+          className="w-[190px]"
           value={statusFilter}
           onValueChange={(v) => setStatusFilter(v as StatusFilter)}
           placeholder="Statut"

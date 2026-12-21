@@ -229,7 +229,7 @@ export function PaymentListPage() {
       />
 
       <FilterBar>
-        <div className="relative flex-1 min-w-[220px]">
+        <div className="relative w-full max-w-xs">
           <MagnifyingGlassIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
             placeholder="Rechercher par nom d'élève ou matricule..."
@@ -239,7 +239,7 @@ export function PaymentListPage() {
           />
         </div>
         <Combobox
-          className="w-[180px]"
+          className="w-[200px]"
           value={statusFilter}
           onValueChange={(v) => setStatusFilter(v || 'all')}
           placeholder="Statut"

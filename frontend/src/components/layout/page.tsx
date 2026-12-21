@@ -57,7 +57,7 @@ export function PageHeader({ title, description, backTo, actions, className }: P
 
 export function FilterBar({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <div className={cn('flex flex-wrap items-center gap-3 glass rounded-2xl p-3', className)}>
+    <div className={cn('flex flex-wrap items-center gap-2', className)}>
       {children}
     </div>
   )

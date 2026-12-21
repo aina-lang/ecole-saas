@@ -242,7 +242,7 @@ export function GradeListPage() {
           ]}
         />
         <Combobox
-          className="w-[160px]"
+          className="w-[190px]"
           value={periodId}
           onValueChange={(v) => {
             setPeriodId(v)
