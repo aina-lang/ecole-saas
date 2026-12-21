@@ -160,7 +160,7 @@ export function SidebarContent({ onItemClick, forceShowLabels }: { onItemClick?:
               )
             })}
             {groupIndex < menuGroups.length - 1 && (
-              <Separator className={cn('mt-1 bg-sidebar-border', !sidebarOpen && 'lg:hidden')} />
+              <Separator className={cn('mt-1 bg-foreground/[0.06]', !sidebarOpen && 'lg:hidden')} />
             )}
           </div>
         ))}
