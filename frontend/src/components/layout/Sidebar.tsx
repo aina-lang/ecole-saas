@@ -5,7 +5,7 @@ import { useAuthStore } from '@/stores/auth-store'
 import { SidebarContent } from './SidebarContent'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
-import { ChevronLeft, ChevronRight, LogOut } from 'lucide-react'
+import { LogOut } from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
@@ -14,7 +14,6 @@ import { getTenantSetting } from '@/lib/tenant-settings'
 
 export function Sidebar() {
   const sidebarOpen = useUIStore((s) => s.sidebarOpen)
-  const toggleSidebar = useUIStore((s) => s.toggleSidebar)
   const tenant = useUIStore((s) => s.tenant)
   const user = useAuthStore((s) => s.user)
   const tenantId = useAuthStore((s) => s.tenantId)
@@ -50,30 +49,18 @@ export function Sidebar() {
         style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
       >
         {logoUrl ? (
-          <img src={logoUrl} alt={schoolName} className="h-8 w-8 shrink-0 rounded bg-white object-cover" />
+          <img src={logoUrl} alt={schoolName} className="h-9 w-9 shrink-0 rounded-xl bg-white object-cover" />
         ) : (
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded bg-primary text-xs font-bold text-primary-foreground">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary text-sm font-bold text-primary-foreground">
             {initials || 'E'}
           </div>
         )}
         {sidebarOpen && (
-          <span className="truncate text-sm font-semibold animate-in fade-in duration-300">
+          <span className="truncate font-display text-[15px] font-semibold tracking-tight animate-in fade-in duration-300">
             {schoolName}
           </span>
         )}
       </div>
-
-      {/* Bouton replier/déplier posé à cheval sur le bord droit : il ne se
-          dispute plus la place avec le logo quand la barre est repliée. */}
-      <button
-        type="button"
-        onClick={toggleSidebar}
-        aria-label={sidebarOpen ? 'Replier le menu' : 'Déplier le menu'}
-        style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
-        className="absolute -right-3 top-[18px] z-20 flex h-6 w-6 items-center justify-center rounded-full bg-card text-muted-foreground transition-colors hover:text-foreground"
-      >
-        {sidebarOpen ? <ChevronLeft className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
-      </button>
 
       <SidebarContent />
 

@@ -32,7 +32,7 @@ export function AppLayout() {
     <div className="flex h-full overflow-hidden">
       <Sidebar />
       <div className="flex flex-1 flex-col overflow-hidden">
-        <TitleBar />
+        <TitleBar sidebarToggle />
         <Topbar title={title} />
         <SubscriptionBanner />
         <UpdateBanner />

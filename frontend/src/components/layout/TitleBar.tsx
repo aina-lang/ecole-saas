@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react'
+import { PanelLeftClose, PanelLeftOpen } from 'lucide-react'
+import { useUIStore } from '@/stores/ui-store'
 
 function MinimizeIcon() {
   return (
@@ -36,8 +38,17 @@ function CloseIcon() {
 const controlButton =
   'flex h-14 w-12 items-center justify-center text-muted-foreground transition-colors hover:bg-accent hover:text-foreground'
 
-export function TitleBar() {
+/**
+ * Barre de titre de la fenêtre (zone de déplacement + contrôles).
+ * - Écrans connectés (`sidebarToggle`) : un seul bouton discret pour replier
+ *   ou déplier le menu ; l'identité visuelle est portée par le logo de
+ *   l'école dans la barre latérale, pas répétée ici.
+ * - Écrans publics (connexion…) : le nom de l'application.
+ */
+export function TitleBar({ sidebarToggle = false }: { sidebarToggle?: boolean }) {
   const [isMaximized, setIsMaximized] = useState(false)
+  const sidebarOpen = useUIStore((s) => s.sidebarOpen)
+  const toggleSidebar = useUIStore((s) => s.toggleSidebar)
 
   useEffect(() => {
     const update = async () => {
@@ -72,12 +83,25 @@ export function TitleBar() {
       className="flex h-14 w-full select-none items-center justify-between bg-transparent px-4"
       style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
     >
-      <div className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
-        <span className="flex h-5 w-5 items-center justify-center rounded bg-primary text-[10px] font-bold text-primary-foreground">
-          S
-        </span>
-        Sekoliko
-      </div>
+      {sidebarToggle ? (
+        <button
+          type="button"
+          onClick={toggleSidebar}
+          aria-label={sidebarOpen ? 'Replier le menu' : 'Déplier le menu'}
+          title={sidebarOpen ? 'Replier le menu' : 'Déplier le menu'}
+          style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
+          className="-ml-2 hidden h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-primary/[0.07] hover:text-foreground lg:flex"
+        >
+          {sidebarOpen ? <PanelLeftClose className="h-[18px] w-[18px]" strokeWidth={1.75} /> : <PanelLeftOpen className="h-[18px] w-[18px]" strokeWidth={1.75} />}
+        </button>
+      ) : (
+        <div className="flex items-center gap-2 text-sm font-semibold text-foreground/80">
+          <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-primary text-[11px] font-bold text-primary-foreground">
+            S
+          </span>
+          Sekoliko
+        </div>
+      )}
 
       <div
         className="flex"
