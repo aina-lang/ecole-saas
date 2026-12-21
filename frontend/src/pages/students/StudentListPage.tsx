@@ -173,7 +173,7 @@ export function StudentListPage() {
                     src={(student as any).photoUrl}
                     alt={(student as any).firstName}
                     initials={getInitials((student as any).firstName, (student as any).lastName)}
-                    className="h-12 w-12"
+                    className="h-9 w-9"
                     entityId={(student as any).id}
                   />
                 ),
