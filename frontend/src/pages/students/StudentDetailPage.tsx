@@ -14,6 +14,7 @@ import type { Student, Grade, Attendance, Payment, StudentDocument, FeeStructure
 import { formatDate, getInitials, cn } from '@/lib/utils'
 import { evalTypeToLabel } from '@/lib/evaluation-types'
 import { StudentPhoto } from '@/components/ui/student-photo'
+import { AttendanceHistory } from './AttendanceHistory'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { PageHeader, DetailHeader, InfoGrid, EmptyState } from '@/components/layout/page'
 import { Button } from '@/components/ui/button'
@@ -772,45 +773,7 @@ export function StudentDetailPage() {
               <CardTitle>Présences</CardTitle>
             </CardHeader>
             <CardContent>
-              {attendance && attendance.length > 0 ? (
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Date</TableHead>
-                      <TableHead>Statut</TableHead>
-                      <TableHead>Justification</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {attendance.map((record) => (
-                      <TableRow key={record.id}>
-                        <TableCell>{formatDate(record.date)}</TableCell>
-                        <TableCell>
-                          <Badge
-                            variant={
-                              record.status === 'present'
-                                ? 'default'
-                                : record.status === 'late'
-                                  ? 'secondary'
-                                  : record.status === 'excused'
-                                    ? 'outline'
-                                    : 'destructive'
-                            }
-                          >
-                            {record.status}
-                          </Badge>
-                        </TableCell>
-                        <TableCell>{record.justification || '-'}</TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              ) : (
-                <EmptyState
-                  title="Aucune présence enregistrée"
-                  description="L'historique des présences et absences apparaîtra ici."
-                />
-              )}
+              <AttendanceHistory records={attendance ?? []} />
             </CardContent>
           </Card>
         </TabsContent>
