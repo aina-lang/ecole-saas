@@ -12,8 +12,8 @@ const FEATURES = [
 
 /**
  * Coquille des écrans publics (connexion, inscription) : panneau de marque
- * indigo à gauche — même langage que l'assistant de démarrage — et formulaire
- * centré à droite.
+ * (photo teintée lagon, cadre arrondi) à gauche et formulaire dans une carte
+ * de verre sur le fond mesh à droite.
  */
 export function AuthShell({
   title,
@@ -34,39 +34,39 @@ export function AuthShell({
   wide?: boolean
 }) {
   return (
-    <div className="flex h-full w-full bg-background">
+    <div className="flex h-full w-full gap-3 bg-transparent p-3">
+      {/* Panneau de marque : photo dans un cadre arrondi, teintée lagon. */}
       <aside
-        className="relative hidden w-[46%] max-w-xl shrink-0 flex-col justify-between overflow-hidden bg-cover bg-center p-10 text-white lg:flex"
+        className="relative hidden w-[44%] max-w-xl shrink-0 flex-col justify-between overflow-hidden rounded-[28px] bg-cover bg-center p-9 text-white lg:flex"
         style={{ backgroundImage: `url(${bg1})` }}
       >
-        {/* Voile sombre pour la lisibilité. */}
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/85 via-black/45 to-black/35" />
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-br from-[hsl(178_80%_18%/0.92)] via-[hsl(190_70%_16%/0.75)] to-[hsl(205_60%_10%/0.9)]" />
+        <div className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-[hsl(170_80%_60%/0.25)] blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-28 -left-16 h-72 w-72 rounded-full bg-[hsl(45_100%_70%/0.18)] blur-3xl" />
 
         <div className="relative flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-[10px] bg-white/15 text-lg font-bold backdrop-blur-sm">S</div>
+          <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-white text-lg font-bold text-primary">S</div>
           <div className="leading-tight">
-            <div className="text-lg font-semibold tracking-tight">Sekoliko</div>
+            <div className="font-display text-lg font-semibold tracking-tight">Sekoliko</div>
             <div className="text-xs text-white/70">Gestion scolaire hors ligne</div>
           </div>
         </div>
 
-        <div className="relative space-y-6">
-          <div className="space-y-2.5">
-            <h2 className="text-[26px] font-semibold leading-snug tracking-tight">
+        <div className="relative space-y-7">
+          <div className="space-y-3">
+            <h2 className="text-[30px] font-semibold leading-[1.15] tracking-tight">
               Toute la vie de votre établissement, au même endroit.
             </h2>
-            <p className="max-w-md text-sm text-white/80">
-              Une application pensée pour les écoles de Madagascar : simple, rapide et fiable même
-              quand la connexion ne l'est pas.
+            <p className="max-w-md text-sm leading-relaxed text-white/75">
+              Pensée pour les écoles de Madagascar : simple, rapide et fiable même quand la
+              connexion ne l'est pas.
             </p>
           </div>
 
-          <ul className="space-y-2.5">
+          <ul className="grid grid-cols-2 gap-2.5">
             {FEATURES.map((f) => (
-              <li key={f.text} className="flex items-center gap-3 text-sm">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/15 backdrop-blur-sm">
-                  <f.icon className="h-4 w-4" />
-                </span>
+              <li key={f.text} className="flex flex-col gap-2 rounded-2xl bg-white/10 p-3.5 text-[13px] leading-snug backdrop-blur-md">
+                <f.icon className="h-4 w-4 text-[hsl(170_80%_75%)]" />
                 <span className="text-white/90">{f.text}</span>
               </li>
             ))}
@@ -78,7 +78,7 @@ export function AuthShell({
           <SupportContact compact className="text-white/90" />
           <div className="flex items-center justify-between pt-1">
             <span>© {new Date().getFullYear()} Sekoliko</span>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 backdrop-blur-sm">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 backdrop-blur-md">
               <ShieldCheck className="h-3.5 w-3.5" />
               Données chiffrées et sauvegardées
             </span>
@@ -86,20 +86,23 @@ export function AuthShell({
         </div>
       </aside>
 
-      <main className="flex min-w-0 flex-1 items-center justify-center overflow-y-auto p-6 sm:p-10">
-        <div className={wide ? 'w-full max-w-[600px]' : 'w-full max-w-[420px]'}>
+      {/* Formulaire : carte de verre posée sur le fond mesh. */}
+      <main className="flex min-w-0 flex-1 items-center justify-center overflow-y-auto">
+        <div className={wide ? 'glass w-full max-w-[640px] rounded-[28px] p-8 sm:p-10' : 'glass w-full max-w-[440px] rounded-[28px] p-8 sm:p-10'}>
           <div className="mb-8 flex items-center gap-3 lg:hidden">
-            <div className="flex h-10 w-10 items-center justify-center rounded-[10px] bg-primary text-lg font-bold text-primary-foreground">S</div>
-            <span className="text-lg font-semibold tracking-tight">Sekoliko</span>
+            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-primary text-lg font-bold text-primary-foreground">S</div>
+            <span className="font-display text-lg font-semibold tracking-tight">Sekoliko</span>
           </div>
 
-          {eyebrow && <p className="mb-1 text-sm font-medium text-primary">{eyebrow}</p>}
-          <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-          <p className={wide ? 'mb-6 mt-1.5 text-sm text-muted-foreground' : 'mb-8 mt-1.5 text-sm text-muted-foreground'}>{subtitle}</p>
+          {eyebrow && (
+            <p className="mb-3 inline-flex rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">{eyebrow}</p>
+          )}
+          <h1 className="text-[26px] font-semibold tracking-tight">{title}</h1>
+          <p className={wide ? 'mb-6 mt-1.5 text-sm text-muted-foreground' : 'mb-7 mt-1.5 text-sm text-muted-foreground'}>{subtitle}</p>
 
           {children}
 
-          {footer && <div className={wide ? 'mt-5 border-t pt-4 text-center text-sm text-muted-foreground' : 'mt-8 border-t pt-6 text-center text-sm text-muted-foreground'}>{footer}</div>}
+          {footer && <div className={wide ? 'mt-5 text-center text-sm text-muted-foreground' : 'mt-7 text-center text-sm text-muted-foreground'}>{footer}</div>}
         </div>
       </main>
     </div>
