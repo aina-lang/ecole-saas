@@ -4,7 +4,8 @@
  
 @layer base {
   /* Charte « Ardoise & indigo » : neutres froids slate, primaire indigo
-     (#1d4ed8 — celui des exports PDF/Word/Excel), barre latérale sombre. */
+     (#1d4ed8 — celui des exports PDF/Word/Excel). Barre latérale neutre,
+     sans fond coloré, comme un logiciel de bureau. */
   :root {
     --background: 220 33% 97%;
     --foreground: 222 47% 11%;
@@ -26,12 +27,12 @@
     --input: 214 32% 91%;
     --ring: 224 76% 48%;
     --radius: 0.5rem;
-    /* Barre latérale : sombre quel que soit le thème (identité de la charte). */
-    --sidebar: 222 47% 11%;
-    --sidebar-foreground: 214 32% 91%;
-    --sidebar-muted: 215 20% 65%;
-    --sidebar-border: 217 33% 20%;
-    --sidebar-accent: 199 89% 48%;
+    /* Barre latérale : blanche et neutre, séparée du contenu par un trait. */
+    --sidebar: 0 0% 100%;
+    --sidebar-foreground: 222 47% 11%;
+    --sidebar-muted: 215 16% 47%;
+    --sidebar-border: 214 32% 91%;
+    --sidebar-accent: 224 76% 48%;
   }
   .dark {
     --background: 222 47% 8%;
@@ -53,11 +54,11 @@
     --border: 217 30% 20%;
     --input: 217 30% 20%;
     --ring: 217 91% 60%;
-    --sidebar: 222 47% 6%;
+    --sidebar: 222 47% 8%;
     --sidebar-foreground: 214 32% 91%;
-    --sidebar-muted: 215 20% 60%;
-    --sidebar-border: 217 33% 16%;
-    --sidebar-accent: 199 89% 55%;
+    --sidebar-muted: 215 20% 65%;
+    --sidebar-border: 217 30% 20%;
+    --sidebar-accent: 217 91% 60%;
   }
 }
 @layer base {
