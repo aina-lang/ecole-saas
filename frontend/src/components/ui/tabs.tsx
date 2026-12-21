@@ -19,7 +19,7 @@ const TabsList = React.forwardRef<
       // Rail collant en haut de la zone qui défile : les onglets restent sous la
       // main même quand la liste de notes ou de présences est longue. Sur une
       // ligne, défilement horizontal s'il y a trop d'onglets.
-      'sticky top-0 z-20 inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-2xl bg-[hsl(var(--muted))] p-1 text-muted-foreground ring-1 ring-foreground/[0.04]',
+      'sticky top-0 z-20 inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-2xl bg-transparent p-0 text-muted-foreground',
       className
     )}
     {...props}
@@ -36,7 +36,7 @@ const TabsTrigger = React.forwardRef<
     className={cn(
       'relative inline-flex h-9 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 text-sm font-medium transition-all',
       'hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50',
-      'hover:bg-white/60 dark:hover:bg-white/5 data-[state=active]:bg-primary data-[state=active]:font-semibold data-[state=active]:text-primary-foreground',
+      'hover:bg-primary/[0.07] hover:text-foreground data-[state=active]:bg-primary data-[state=active]:font-semibold data-[state=active]:text-primary-foreground',
       className
     )}
     {...props}

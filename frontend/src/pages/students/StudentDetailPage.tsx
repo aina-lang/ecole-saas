@@ -46,10 +46,28 @@ import {
   TrashIcon,
   DownloadIcon
 } from '@radix-ui/react-icons'
-import { PrinterIcon } from 'lucide-react'
+import { PrinterIcon, Check as CheckIcon } from 'lucide-react'
 import { generateReceipt } from '@/lib/pdf/receipt'
 import { ExportMenu } from '@/components/ui/export-menu'
 import { exportStudentProfile } from '@/lib/export/exporters'
+
+/** Montant en ariary, séparateur d'espace à la française : « 60 000 Ar ». */
+function ar(n: number): string {
+  return `${Math.round(n).toLocaleString('fr-FR')} Ar`
+}
+
+const STATUS_PILL: Record<string, [string, string]> = {
+  paid: ['Payé', 'bg-success/10 text-success'],
+  partial: ['Partiel', 'bg-highlight/20 text-highlight-foreground'],
+  overdue: ['En retard', 'bg-destructive/10 text-destructive'],
+  pending: ['En attente', 'bg-highlight/20 text-highlight-foreground'],
+}
+
+function StatusPill({ status }: { status: string }): JSX.Element {
+  const [label, tone] = STATUS_PILL[status] ?? STATUS_PILL.pending
+  return <span className={cn('inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold', tone)}>{label}</span>
+}
+
 
 const statusLabels: Record<
   string,
@@ -303,12 +321,36 @@ export function StudentDetailPage() {
     return months
   }, [selectedYear])
 
-  const totalDue = useMemo(() => {
-    return allFees.reduce((s, f) => {
-      if (f.id === 'monthly') return s + f.amount * 12
-      return s + f.amount
-    }, 0)
-  }, [allFees])
+  /**
+   * Une ligne par frais, calculée une seule fois : le récapitulatif (total dû,
+   * payé, reste) et le tableau des frais lisent les mêmes chiffres.
+   * Écolage : 12 mensualités ; un mois compte comme payé s'il est noté
+   * (« AAAA-MM ») ou couvert par les montants versés sur ce frais.
+   */
+  const feeRows = useMemo(() => {
+    return allFees.map((fee) => {
+      const feePayments = (payments ?? []).filter((p) => p.feeStructureId === fee.id)
+      const paidSum = feePayments.reduce((acc, p) => acc + (p.paidAmount || 0), 0)
+      const isTuition = fee.feeType === 'TUITION' || fee.id === 'monthly'
+      if (isTuition) {
+        const totalMonths = 12
+        const noted = new Set(
+          feePayments.flatMap((p) => {
+            const m = p.notes?.match(/^(\d{4}-\d{2})$/)
+            return m ? [m[1]] : []
+          })
+        ).size
+        const byAmount = fee.amount > 0 ? Math.floor(paidSum / fee.amount) : 0
+        const paidCount = Math.min(totalMonths, Math.max(noted, byAmount))
+        const due = fee.amount * totalMonths
+        const paid = Math.min(due, Math.max(paidSum, paidCount * fee.amount))
+        return { fee, isTuition, totalMonths, paidCount, due, paid, rest: due - paid }
+      }
+      const due = fee.amount
+      const paid = Math.min(due, paidSum)
+      return { fee, isTuition, totalMonths: 0, paidCount: 0, due, paid, rest: due - paid }
+    })
+  }, [allFees, payments])
 
   const paidMonthKeys = useMemo(() => {
     const monthlyPayments = (payments ?? []).filter((p) => p.feeStructureId === 'monthly')
@@ -775,7 +817,8 @@ export function StudentDetailPage() {
 
         <TabsContent value="payments" className="mt-4 space-y-4">
           {(() => {
-            const paid = (payments ?? []).reduce((acc, p) => acc + p.paidAmount, 0)
+            const totalDue = feeRows.reduce((acc, r) => acc + r.due, 0)
+            const paid = feeRows.reduce((acc, r) => acc + r.paid, 0)
             const rest = Math.max(0, totalDue - paid)
             const ratio = totalDue > 0 ? Math.min(paid / totalDue, 1) : 0
             return (
@@ -784,12 +827,12 @@ export function StudentDetailPage() {
                   <div className="grid gap-4 sm:grid-cols-3">
                     {([
                       ['Total dû', totalDue, 'text-foreground'],
-                      ['Total payé', paid, 'text-emerald-700 dark:text-emerald-400'],
-                      ['Reste à payer', rest, rest > 0 ? 'text-red-600 dark:text-red-400' : 'text-emerald-700 dark:text-emerald-400'],
+                      ['Total payé', paid, 'text-success'],
+                      ['Reste à payer', rest, rest > 0 ? 'text-destructive' : 'text-success'],
                     ] as const).map(([label, value, color]) => (
                       <div key={label}>
-                        <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</p>
-                        <p className={cn('mt-1 text-2xl font-semibold tabular-nums', color)}>{value.toLocaleString('fr-FR')} Ar</p>
+                        <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{label}</p>
+                        <p className={cn('mt-1 font-display text-2xl font-semibold tabular-nums', color)}>{value.toLocaleString('fr-FR')} Ar</p>
                       </div>
                     ))}
                   </div>
@@ -799,7 +842,7 @@ export function StudentDetailPage() {
                       <span className="tabular-nums">{totalDue > 0 ? `${Math.round(ratio * 100)} %` : '—'}</span>
                     </div>
                     <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-muted">
-                      <div className={cn('h-full rounded-full transition-all', ratio >= 1 ? 'bg-emerald-500' : 'bg-primary')} style={{ width: `${ratio * 100}%` }} />
+                      <div className={cn('h-full rounded-full transition-all', ratio >= 1 ? 'bg-success' : 'bg-primary')} style={{ width: `${ratio * 100}%` }} />
                     </div>
                   </div>
                 </CardContent>
@@ -832,109 +875,61 @@ export function StudentDetailPage() {
                       </TableCell>
                     </TableRow>
                   ) : (
-                    allFees.map((fee) => {
-                      const feePayments = (payments ?? []).filter(
-                        (p) => p.feeStructureId === fee.id
-                      )
-                      if (fee.feeType === 'TUITION') {
-                        const monthlyRate = fee.amount
-                        const totalMonths = 12
-                        const paidMonths = new Set(
-                          feePayments.flatMap((p) => {
-                            const m = p.notes?.match(/^(\d{4}-\d{2})$/)
-                            return m ? [m[1]] : []
-                          })
-                        )
-                        const paidCount = paidMonths.size
-                        const paid = paidCount * monthlyRate
-                        const rest = (totalMonths - paidCount) * monthlyRate
-                        const status = paidCount >= totalMonths ? 'paid' : paidCount > 0 ? 'partial' : 'pending'
-                        return (
-                          <TableRow key={fee.id}>
-                            <TableCell className="font-medium">
-                              {fee.label}
-                              <span className="ml-2 text-xs text-muted-foreground">({paidCount}/{totalMonths} mois)</span>
-                            </TableCell>
-                            <TableCell>{monthlyRate.toLocaleString()} Ar/mois</TableCell>
-                            <TableCell>{paid.toLocaleString()} Ar</TableCell>
-                            <TableCell className={rest > 0 ? 'text-destructive font-medium' : 'text-emerald-600'}>
-                              {rest > 0 ? `${rest.toLocaleString()} Ar` : '0 Ar'}
-                            </TableCell>
-                            <TableCell>
-                              <Badge variant={status === 'paid' ? 'default' : status === 'partial' ? 'secondary' : 'outline'}>
-                                {status === 'paid' ? 'Payé' : status === 'partial' ? 'Partiel' : 'En attente'}
-                              </Badge>
-                            </TableCell>
-                            <TableCell className="text-right">
-                              <Button size="sm" variant="outline" disabled={rest <= 0} onClick={() => {
-                                setPaymentFeeId(fee.id)
-                                setPaymentAmount(String(rest > 0 ? monthlyRate : 0))
-                                setShowOtherFee(false)
-                                setPaymentFeeDisabled(true)
-                                setPaymentDialogOpen(true)
-                              }}>
-                                <PlusIcon className="mr-1 h-3 w-3" />
-                                {rest <= 0 ? 'Payé' : 'Payer'}
-                              </Button>
-                            </TableCell>
-                          </TableRow>
-                        )
-                      }
-                      const paid = feePayments.reduce((s, p) => s + p.paidAmount, 0)
-                      const rest = fee.amount - paid
-                      const status = paid >= fee.amount ? 'paid' : paid > 0 ? 'partial' : 'pending'
+                    feeRows.map(({ fee, isTuition, totalMonths, paidCount, paid, rest }) => {
+                      const status = rest <= 0 ? 'paid' : paid > 0 ? 'partial' : 'pending'
                       const isCustom = fee.id.startsWith('custom_')
                       return (
                         <TableRow key={fee.id}>
-                          <TableCell className="font-medium">{fee.label}</TableCell>
-                          <TableCell>{fee.amount.toLocaleString()} Ar</TableCell>
-                          <TableCell>{paid.toLocaleString()} Ar</TableCell>
-                          <TableCell
-                            className={rest > 0 ? 'text-destructive font-medium' : 'text-emerald-600'}
-                          >
-                            {rest.toLocaleString()} Ar
+                          <TableCell className="font-medium">
+                            {fee.label}
+                            {isTuition && (
+                              <span className="ml-2 text-xs font-normal text-muted-foreground">
+                                {paidCount}/{totalMonths} mois
+                              </span>
+                            )}
+                          </TableCell>
+                          <TableCell className="tabular-nums">
+                            {ar(fee.amount)}
+                            {isTuition && <span className="text-muted-foreground"> / mois</span>}
+                          </TableCell>
+                          <TableCell className="tabular-nums">{ar(paid)}</TableCell>
+                          <TableCell className={cn('tabular-nums font-medium', rest > 0 ? 'text-destructive' : 'text-success')}>
+                            {ar(Math.max(0, rest))}
                           </TableCell>
                           <TableCell>
-                            <Badge
-                              variant={
-                                status === 'paid'
-                                  ? 'default'
-                                  : status === 'partial'
-                                    ? 'secondary'
-                                    : 'outline'
-                              }
-                            >
-                              {status === 'paid'
-                                ? 'Payé'
-                                : status === 'partial'
-                                  ? 'Partiel'
-                                  : 'En attente'}
-                            </Badge>
+                            <StatusPill status={status} />
                           </TableCell>
-                           <TableCell className="text-right">
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              disabled={rest <= 0}
-                              onClick={() => {
-                                setPaymentFeeDisabled(true)
-                                if (isCustom) {
+                          <TableCell className="text-right">
+                            {rest > 0 ? (
+                              <Button
+                                size="sm"
+                                onClick={() => {
+                                  setPaymentFeeDisabled(true)
                                   setPaymentFeeId(fee.id)
-                                  setCustomFeeName(fee.label)
-                                  setCustomFeeAmount(String(fee.amount))
-                                  setPaymentAmount(String(rest))
-                                  setShowOtherFee(true)
-                                } else {
-                                  setPaymentFeeId(fee.id)
-                                  setPaymentAmount(String(rest))
-                                  setShowOtherFee(false)
-                                }
-                                setPaymentDialogOpen(true)
-                              }}
-                            >
-                              <PlusIcon className="mr-1 h-3 w-3" />
-                              {rest <= 0 ? 'Payé' : 'Payer'}
-                            </Button>
+                                  if (isTuition) {
+                                    setPaymentAmount(String(fee.amount))
+                                    setShowOtherFee(false)
+                                  } else if (isCustom) {
+                                    setCustomFeeName(fee.label)
+                                    setCustomFeeAmount(String(fee.amount))
+                                    setPaymentAmount(String(rest))
+                                    setShowOtherFee(true)
+                                  } else {
+                                    setPaymentAmount(String(rest))
+                                    setShowOtherFee(false)
+                                  }
+                                  setPaymentDialogOpen(true)
+                                }}
+                              >
+                                <PlusIcon className="h-3.5 w-3.5" />
+                                Payer
+                              </Button>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 text-xs font-medium text-success">
+                                <CheckIcon className="h-3.5 w-3.5" />
+                                Soldé
+                              </span>
+                            )}
                           </TableCell>
                         </TableRow>
                       )
@@ -1000,7 +995,7 @@ export function StudentDetailPage() {
                                  payment.feeStructureId === 'annual' ? 'Frais annuels' :
                                  payment.feeStructureId?.replace(/^custom_/, '') || 'Frais de scolarité')}
                             </TableCell>
-                            <TableCell>{payment.paidAmount.toLocaleString()} Ar</TableCell>
+                            <TableCell className="tabular-nums">{ar(payment.paidAmount)}</TableCell>
                             <TableCell>{payment.paymentMethod || '-'}</TableCell>
                             <TableCell className="text-xs text-muted-foreground">
                               {payment.reference || '-'}
@@ -1009,25 +1004,7 @@ export function StudentDetailPage() {
                               {formatNotes(payment.notes)}
                             </TableCell>
                             <TableCell>
-                              <Badge
-                                variant={
-                                  payment.status === 'paid'
-                                    ? 'default'
-                                    : payment.status === 'partial'
-                                      ? 'secondary'
-                                      : payment.status === 'overdue'
-                                        ? 'destructive'
-                                        : 'outline'
-                                }
-                              >
-                                {payment.status === 'paid'
-                                  ? 'Payé'
-                                  : payment.status === 'partial'
-                                    ? 'Partiel'
-                                    : payment.status === 'overdue'
-                                      ? 'En retard'
-                                      : 'En attente'}
-                              </Badge>
+                              <StatusPill status={payment.status} />
                             </TableCell>
                             <TableCell className="text-right">
                               <Button
