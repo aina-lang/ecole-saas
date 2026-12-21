@@ -35,7 +35,7 @@ export function DashboardPage() {
   const user = useAuthStore((s) => s.user)
 
   const { data: counts, isLoading } = useQuery({
-    queryKey: ['dashboard-counts'],
+    queryKey: ['dashboard-counts', 2],
     queryFn: async () => {
       const [students, teachers, classes, attendances] = await Promise.all([
         queryEntities<any>('Student'),
@@ -91,7 +91,9 @@ export function DashboardPage() {
   })
 
   const { data: finance, isLoading: loadingFinance } = useQuery({
-    queryKey: ['dashboard-finance'],
+    // Clé versionnée : une donnée en cache de l'ancienne forme (sans counts)
+    // ne doit pas être relue par ce rendu.
+    queryKey: ['dashboard-finance', 2],
     queryFn: async () => {
       const [payments, recentPaymentsRaw, students] = await Promise.all([
         queryEntities<Payment>('Payment'),
@@ -238,9 +240,9 @@ export function DashboardPage() {
             <div className="space-y-4">
               <div className="divide-y rounded-lg border bg-muted/30">
                 {([
-                  ['Collecté', finance.totalCollected, finance.counts.paid, 'text-emerald-700 dark:text-emerald-400', TrendingUp],
-                  ['En attente', finance.totalPending, finance.counts.pending, 'text-amber-600 dark:text-amber-400', Clock],
-                  ['En retard', finance.totalOverdue, finance.counts.overdue, 'text-red-600 dark:text-red-400', AlertTriangle],
+                  ['Collecté', finance.totalCollected, finance.counts?.paid ?? 0, 'text-emerald-700 dark:text-emerald-400', TrendingUp],
+                  ['En attente', finance.totalPending, finance.counts?.pending ?? 0, 'text-amber-600 dark:text-amber-400', Clock],
+                  ['En retard', finance.totalOverdue, finance.counts?.overdue ?? 0, 'text-red-600 dark:text-red-400', AlertTriangle],
                 ] as const).map(([label, value, count, color, Icon]) => (
                   <div key={label} className="flex items-center justify-between gap-3 px-3 py-2.5">
                     <div className="min-w-0">
