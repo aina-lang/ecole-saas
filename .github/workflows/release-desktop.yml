@@ -1,0 +1,93 @@
+# Construit l'application de bureau sur GitHub et la publie : aucun
+# installateur ne part d'un poste de développement (forfait limité).
+#
+# Déclenchement : push d'un tag vX.Y.Z (scripts/nouvelle-version.sh le prépare).
+# Résultat : une release GitHub contenant
+#   - Sekoliko-X.Y.Z-installateur.exe, son .blockmap et latest.yml, que le
+#     serveur recopie dans /updates (deploy/vps/publish-desktop.sh, lancé par
+#     cron) : c'est là que les postes installés trouvent leurs mises à jour ;
+#   - Sekoliko-installateur.exe et Sekoliko-portable.exe, noms fixes vers
+#     lesquels pointent les boutons du site (…/releases/latest/download/…).
+#
+# Le dépôt est public : les minutes Windows de GitHub Actions sont gratuites.
+name: Publier l'application de bureau
+
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag à (re)construire, ex. v1.1.0'
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-desktop
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Le tag correspond à la version de l'application
+        run: |
+          v="$(node -p "require('./package.json').version")"
+          if [ "v$v" != "$TAG" ]; then
+            echo "::error::Le tag $TAG ne correspond pas à la version $v de frontend/package.json"
+            exit 1
+          fi
+
+      # Sans scripts d'installation : rien à compiler. Le seul module natif
+      # embarqué (leveldown) contient déjà ses binaires Windows 32 et 64 bits,
+      # et electron-builder télécharge lui-même Electron pour chaque architecture.
+      - name: Dépendances
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Vérification des types et assemblage
+        run: npm run build
+
+      - name: Installateur et version portable
+        run: npx electron-builder --win --publish never
+
+      - name: Release GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v="${TAG#v}"
+          cd dist
+          cp "Sekoliko-$v-installateur.exe" Sekoliko-installateur.exe
+          cp "Sekoliko-$v-portable.exe" Sekoliko-portable.exe
+          files=(
+            "Sekoliko-$v-installateur.exe"
+            "Sekoliko-$v-installateur.exe.blockmap"
+            "Sekoliko-$v-portable.exe"
+            latest.yml
+            Sekoliko-installateur.exe
+            Sekoliko-portable.exe
+          )
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${files[@]}" --clobber
+          else
+            gh release create "$TAG" "${files[@]}" --verify-tag --title "Sekoliko $v" \
+              --notes "Sekoliko $v pour Windows 10 et 11. Les postes installés se mettent à jour d'eux-mêmes (bannière en haut de l'écran) ; pour une nouvelle installation : **Sekoliko-installateur.exe**."
+          fi

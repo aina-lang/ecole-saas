@@ -61,9 +61,9 @@ linux:
 appImage:
   artifactName: Sekoliko-${version}.${ext}
 # Dépôt lu par electron-updater au démarrage de l'app (src/main/updater.ts).
-# `npm run build:win` y génère latest.yml + l'installateur dans dist/ ; il
-# suffit de recopier ces deux fichiers dans le dossier UPDATES_PATH du serveur
-# (voir server/src/main.ts, route /updates).
+# Les versions sont construites par GitHub (.github/workflows/release-desktop.yml)
+# puis recopiées dans le dossier /updates du serveur par
+# deploy/vps/publish-desktop.sh : voir docs/publier-une-mise-a-jour.md.
 #
 # À passer en HTTPS dès qu'un domaine est en place : sur HTTP, un réseau
 # hostile peut substituer l'installateur téléchargé.

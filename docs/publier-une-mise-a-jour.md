@@ -2,62 +2,70 @@
 
 L'application vérifie toute seule s'il existe une version plus récente
 (30 s après le démarrage, puis toutes les 6 heures). Elle interroge pour cela
-`http://51.178.50.63:3000/updates/latest.yml`. Publier une mise à jour revient
-donc à déposer deux fichiers sur le serveur.
+`http://51.178.50.63:3000/updates/latest.yml`.
 
-## 1. Incrémenter la version
+**Rien n'est construit ni envoyé depuis un poste de développement** : GitHub
+construit l'installateur Windows, le serveur le récupère, le site pointe vers
+la dernière version. Le poste n'envoie qu'un commit et un tag (quelques Ko).
 
-Dans `frontend/package.json` :
-
-```json
-"version": "1.0.1"
-```
-
-C'est **la seule** source du numéro de version : elle nomme l'installateur,
-remplit `latest.yml`, et s'affiche dans Paramètres › Général › Mises à jour.
-Une version qui n'augmente pas ne sera jamais proposée aux postes.
-
-## 2. Construire
+## Publier une version
 
 ```bash
-cd frontend
-npm run build:win
+scripts/nouvelle-version.sh 1.1.0
+git push origin main --follow-tags
 ```
 
-`frontend/dist/` contient alors :
+Le script inscrit le numéro dans `frontend/package.json` (seule source du
+numéro : il nomme l'installateur, remplit `latest.yml` et s'affiche dans
+Paramètres › Général › Mises à jour) et sur le site (`site/src/lib/site.ts`),
+puis crée le commit « Version 1.1.0 » et le tag `v1.1.0`. Il refuse un numéro
+qui n'augmente pas : une telle version ne serait jamais proposée aux postes.
 
-| Fichier | Rôle |
-|---|---|
-| `Sekoliko-1.0.1-installateur.exe` | l'installateur téléchargé par les postes |
-| `latest.yml` | manifeste lu par l'app (version, taille, empreinte sha512) |
-| `Sekoliko-1.0.1-portable.exe` | version clé USB — **non concernée** par la mise à jour auto |
+Ensuite, tout se fait sans ce poste :
 
-## 3. Déposer sur le serveur
+1. **GitHub construit** (environ 15 minutes, `.github/workflows/release-desktop.yml`)
+   et crée la release `v1.1.0` : <https://github.com/aina-lang/ecole-saas/releases>.
 
-Copier les **deux** fichiers dans le dossier `updates/` du serveur API
-(`UPDATES_PATH`, par défaut `<dossier du serveur>/updates`) :
+   | Fichier | Rôle |
+   |---|---|
+   | `Sekoliko-1.1.0-installateur.exe` (+ `.blockmap`) | téléchargé par les postes pour se mettre à jour |
+   | `latest.yml` | manifeste lu par l'app (version, taille, empreinte sha512) |
+   | `Sekoliko-1.1.0-portable.exe` | version clé USB — **non concernée** par la mise à jour auto |
+   | `Sekoliko-installateur.exe`, `Sekoliko-portable.exe` | mêmes fichiers sous un nom fixe, pour les boutons du site |
+
+2. **Le serveur la récupère** dans les 10 minutes (cron
+   `deploy/vps/publish-desktop.sh`, installé une fois : voir
+   `deploy/vps/README.md`). Il vérifie l'empreinte de l'installateur, le dépose
+   dans `updates/` **avant** `latest.yml` (c'est le manifeste qui déclenche les
+   téléchargements) et garde les trois dernières versions, pour qu'un poste
+   puisse reprendre un téléchargement entamé.
+
+3. **Le site** (Netlify, reconstruit à chaque push) affiche le nouveau numéro.
+   Ses boutons pointent vers `…/releases/latest/download/…` : ils servent
+   l'ancienne version jusqu'à la fin de la construction, puis la nouvelle,
+   sans jamais tomber sur un fichier absent.
+
+## Vérifier
 
 ```bash
-scp dist/Sekoliko-1.0.1-installateur.exe dist/latest.yml <user>@51.178.50.63:<chemin-serveur>/updates/
-```
-
-Ordre important : déposer l'`.exe` **avant** le `latest.yml`. Le manifeste est
-ce qui déclenche le téléchargement ; s'il arrive en premier, les postes qui
-vérifient dans la seconde qui suit tombent sur un `.exe` absent.
-
-Ne pas supprimer les installateurs des versions précédentes : un poste qui
-avait commencé un téléchargement doit pouvoir le reprendre.
-
-## 4. Vérifier
-
-```bash
-curl -s http://51.178.50.63:3000/updates/latest.yml
+gh run list -R aina-lang/ecole-saas -w "Publier l'application de bureau" -L 3   # construction
+curl -s http://51.178.50.63:3000/updates/latest.yml                              # version proposée aux postes
 ```
 
 La clé `version:` doit afficher le nouveau numéro. Côté poste, la bannière
-« La version 1.0.1 de Sekoliko est disponible » apparaît en haut de l'écran
+« La version 1.1.0 de Sekoliko est disponible » apparaît en haut de l'écran
 dans les 6 heures, ou immédiatement via Paramètres › Général › Mises à jour ›
 « Vérifier maintenant ».
+
+## En cas de problème
+
+- **Construction en échec** : corriger et publier la version suivante
+  (`1.1.1`). Pour reconstruire un tag existant : onglet *Actions* de GitHub ›
+  « Publier l'application de bureau » › *Run workflow*, tag `v1.1.0`.
+- **Publier tout de suite sur le serveur**, sans attendre le cron :
+  `ssh ubuntu@51.178.50.63 'bash ~/ecole-saas/deploy/vps/publish-desktop.sh v1.1.0'`.
+- **Revenir en arrière** n'existe pas pour les postes déjà à jour (ils ne
+  redescendent jamais de version) : publier une version supérieure corrigée.
 
 ## Ce que voit l'utilisateur
 
@@ -78,8 +86,9 @@ maintenant ».
 
 - **La version portable ne se met pas à jour** : c'est un exe autonome, il n'y
   a pas d'installation à remplacer. L'app l'indique dans les réglages.
-- **Le flux est en HTTP, et les binaires ne sont pas signés.** Un réseau
-  hostile peut donc servir un faux installateur. À corriger avant toute
-  diffusion large : passer `/updates` en HTTPS (domaine + certificat) et
+- **Le flux de mise à jour est en HTTP, et les binaires ne sont pas signés.**
+  Un réseau hostile peut donc servir un faux installateur aux postes. Les
+  téléchargements du site, eux, passent par GitHub en HTTPS. À corriger avant
+  toute diffusion large : passer `/updates` en HTTPS (domaine + certificat) et
   signer l'exe — electron-updater vérifie alors que la mise à jour porte la
   même signature d'éditeur que l'application installée.

@@ -67,3 +67,6 @@ coverage/
 
 # Local Netlify folder
 .netlify
+
+# Versions de l'application de bureau servies par l'API (deploy/vps/publish-desktop.sh)
+server/updates/
