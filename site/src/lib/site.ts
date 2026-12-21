@@ -13,7 +13,7 @@ export const PRODUCT = {
   headline: 'Toute la vie de votre établissement, au même endroit.',
   pitch:
     "Une application pensée pour les écoles de Madagascar : simple, rapide et fiable même quand la connexion ne l'est pas.",
-  version: '1.0.2',
+  version: '1.1.0',
 } as const
 
 export const SUPPORT = {
@@ -23,18 +23,22 @@ export const SUPPORT = {
   email: 'merciaaina@gmail.com',
 } as const
 
-/** Fichiers publiés sur le serveur de téléchargement (voir docs/publier-une-mise-a-jour.md). */
+/**
+ * Téléchargements : la dernière release GitHub, en HTTPS (voir
+ * docs/publier-une-mise-a-jour.md). Noms fixes : les boutons servent toujours
+ * la dernière version publiée, sans attendre une reconstruction du site.
+ */
 export const DOWNLOADS = {
-  base: 'http://51.178.50.63:3000/updates',
+  base: 'https://github.com/aina-lang/ecole-saas/releases/latest/download',
   installer: {
-    file: `Sekoliko-${PRODUCT.version}-installateur.exe`,
-    size: '201 Mo',
+    file: 'Sekoliko-installateur.exe',
+    size: '193 Mo',
     label: 'Installateur Windows',
     detail: '64 et 32 bits — l’installeur choisit tout seul',
   },
   portable: {
-    file: `Sekoliko-${PRODUCT.version}-portable.exe`,
-    size: '105 Mo',
+    file: 'Sekoliko-portable.exe',
+    size: '101 Mo',
     label: 'Version portable',
     detail: 'Sur clé USB, sans installation — pas de mise à jour automatique',
   },
