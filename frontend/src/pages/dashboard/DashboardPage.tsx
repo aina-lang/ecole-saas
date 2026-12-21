@@ -2,7 +2,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { useAuthStore } from '@/stores/auth-store'
 import {
-  RefreshCw, UserPlus, Users, GraduationCap, School, ClipboardCheck, Wallet, Clock, AlertTriangle,
+  UserPlus, Users, GraduationCap, School, ClipboardCheck, Wallet, Clock, AlertTriangle,
   CalendarDays, ArrowRight, BookOpen, TrendingUp,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
@@ -24,6 +24,7 @@ const quickActions = [
   { label: 'Saisir des notes', path: '/grades/entry', icon: BookOpen },
 ]
 
+const capitalize = (s?: string | null): string => (s ? s.charAt(0).toUpperCase() + s.slice(1) : '')
 const ar = (n: number) => `${Math.round(n).toLocaleString('fr-FR')} Ar`
 const studentName = (s?: Student | null, fallback = '') =>
   s ? `${s.firstName ? `${s.firstName} ` : ''}${s.lastName}` : fallback
@@ -33,7 +34,7 @@ const initials = (s?: Student | null) =>
 export function DashboardPage() {
   const user = useAuthStore((s) => s.user)
 
-  const { data: counts, isLoading, refetch } = useQuery({
+  const { data: counts, isLoading } = useQuery({
     queryKey: ['dashboard-counts'],
     queryFn: async () => {
       const [students, teachers, classes, attendances] = await Promise.all([
@@ -46,10 +47,14 @@ export function DashboardPage() {
       const classList = (classes ?? []).filter((c: any) => !c.deletedAt)
       const attendanceList = attendances ?? []
       const isPresent = (a: any) => String(a.status ?? '').toLowerCase() === 'present'
-      const presentDays = attendanceList.filter(isPresent).length
-      const attendanceRate = attendanceList.length > 0 ? Math.round((presentDays / attendanceList.length) * 100) : null
+      // Taux sur les 30 derniers jours (pas sur tout l'historique) ; « aujourd'hui »
+      // en heure locale, pas en UTC (sinon la veille jusqu'à 3 h à Madagascar).
+      const today = format(new Date(), 'yyyy-MM-dd')
+      const since = format(new Date(Date.now() - 30 * 86_400_000), 'yyyy-MM-dd')
+      const recentList = attendanceList.filter((a: { date?: string }) => String(a.date ?? '').slice(0, 10) >= since)
+      const presentDays = recentList.filter(isPresent).length
+      const attendanceRate = recentList.length > 0 ? Math.round((presentDays / recentList.length) * 100) : null
 
-      const today = new Date().toISOString().slice(0, 10)
       const todayList = attendanceList.filter((a: any) => String(a.date ?? '').slice(0, 10) === today)
       const todayPresent = todayList.filter(isPresent).length
       const todayRate = todayList.length > 0 ? Math.round((todayPresent / todayList.length) * 100) : null
@@ -74,6 +79,7 @@ export function DashboardPage() {
         totalClasses: classList.length,
         capacity,
         attendanceRate,
+        recentCount: recentList.length,
         todayRate,
         todayCount: todayList.length,
         classFill,
@@ -100,8 +106,9 @@ export function DashboardPage() {
       const recoveryRate = expected > 0 ? Math.round((totalCollected / expected) * 100) : null
 
       const monthly = new Array(12).fill(0) as number[]
+      // Par date d'encaissement (paidAt) ; l'échéance seulement à défaut.
       byStatus('paid').forEach((p) => {
-        const d = new Date(p.dueDate)
+        const d = new Date(p.paidAt || p.dueDate)
         if (!Number.isNaN(d.getTime())) monthly[d.getMonth()] += p.paidAmount || 0
       })
       // Année scolaire malgache : de septembre à août.
@@ -113,6 +120,7 @@ export function DashboardPage() {
         totalCollected,
         totalPending,
         totalOverdue,
+        counts: { paid: byStatus('paid').length, pending: byStatus('pending').length, overdue: byStatus('overdue').length },
         recoveryRate,
         monthlyCollection,
         recentPayments: recentPaymentsRaw.filter((p) => p.status === 'paid').map(withStudent),
@@ -152,7 +160,13 @@ export function DashboardPage() {
     {
       label: 'Présence',
       value: counts?.attendanceRate == null ? '—' : `${counts.attendanceRate} %`,
-      hint: counts?.todayRate == null ? "Aucun appel aujourd'hui" : `Aujourd'hui : ${counts.todayRate} % sur ${counts.todayCount} appels`,
+      hint: !counts
+        ? ''
+        : counts.todayRate != null
+          ? `Sur 30 jours · aujourd'hui ${counts.todayRate} % (${counts.todayCount} appels)`
+          : counts.recentCount > 0
+            ? "Sur 30 jours · pas encore d'appel aujourd'hui"
+            : 'Aucun appel ces 30 derniers jours',
       icon: ClipboardCheck,
       tone: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300',
       to: '/attendance',
@@ -171,14 +185,11 @@ export function DashboardPage() {
             {format(new Date(), 'EEEE d MMMM yyyy', { locale: fr })}
           </p>
           <h1 className="text-2xl font-semibold tracking-tight">
-            Bonjour, {user?.firstName || 'Utilisateur'}
+            Bonjour, {capitalize(user?.firstName) || 'Utilisateur'}
           </h1>
           <p className="mt-0.5 text-sm text-muted-foreground">Voici l'état de votre établissement.</p>
         </div>
         <div className="flex items-center gap-2">
-          <Button variant="outline" size="icon" onClick={() => refetch()} disabled={isLoading} aria-label="Rafraîchir">
-            <RefreshCw className={cn('h-4 w-4', isLoading && 'animate-spin')} />
-          </Button>
           <Button asChild>
             <Link to="/students/new">
               <UserPlus className="mr-2 h-4 w-4" />
@@ -200,7 +211,7 @@ export function DashboardPage() {
                 <div className="min-w-0 flex-1">
                   <p className="text-sm text-muted-foreground">{k.label}</p>
                   <p className="text-2xl font-semibold tabular-nums tracking-tight">{isLoading ? '…' : k.value}</p>
-                  <p className="truncate text-xs text-muted-foreground">{isLoading ? ' ' : k.hint}</p>
+                  <p className="line-clamp-2 text-xs text-muted-foreground" title={k.hint}>{isLoading ? ' ' : k.hint}</p>
                 </div>
                 <ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
               </CardContent>
@@ -225,18 +236,23 @@ export function DashboardPage() {
           </CardHeader>
           <CardContent className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
             <div className="space-y-4">
-              <div className="grid grid-cols-3 gap-3">
+              <div className="divide-y rounded-lg border bg-muted/30">
                 {([
-                  ['Collecté', finance.totalCollected, 'text-emerald-700 dark:text-emerald-400', TrendingUp],
-                  ['En attente', finance.totalPending, 'text-amber-600 dark:text-amber-400', Clock],
-                  ['En retard', finance.totalOverdue, 'text-red-600 dark:text-red-400', AlertTriangle],
-                ] as const).map(([label, value, color, Icon]) => (
-                  <div key={label} className="rounded-lg border bg-muted/30 p-3">
-                    <p className="flex items-center gap-1 text-xs text-muted-foreground">
-                      <Icon className={cn('h-3.5 w-3.5', color)} />
-                      {label}
-                    </p>
-                    <p className={cn('mt-1 truncate text-lg font-semibold tabular-nums', color)}>{ar(value)}</p>
+                  ['Collecté', finance.totalCollected, finance.counts.paid, 'text-emerald-700 dark:text-emerald-400', TrendingUp],
+                  ['En attente', finance.totalPending, finance.counts.pending, 'text-amber-600 dark:text-amber-400', Clock],
+                  ['En retard', finance.totalOverdue, finance.counts.overdue, 'text-red-600 dark:text-red-400', AlertTriangle],
+                ] as const).map(([label, value, count, color, Icon]) => (
+                  <div key={label} className="flex items-center justify-between gap-3 px-3 py-2.5">
+                    <div className="min-w-0">
+                      <p className="flex items-center gap-1.5 text-sm">
+                        <Icon className={cn('h-3.5 w-3.5 shrink-0', color)} />
+                        {label}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {count} paiement{count > 1 ? 's' : ''}
+                      </p>
+                    </div>
+                    <p className={cn('whitespace-nowrap text-lg font-semibold tabular-nums', color)}>{ar(value)}</p>
                   </div>
                 ))}
               </div>
@@ -262,14 +278,17 @@ export function DashboardPage() {
             </div>
 
             <div>
-              <p className="mb-3 text-sm font-medium">Collecte mensuelle</p>
+              <div className="mb-3 flex items-baseline justify-between gap-2">
+                <p className="text-sm font-medium">Collecte mensuelle</p>
+                {hasMonthly && <p className="text-xs text-muted-foreground">Mois le plus haut : {ar(maxMonth)}</p>}
+              </div>
               {!hasMonthly ? (
                 <p className="text-sm text-muted-foreground">Aucun paiement enregistré pour le moment.</p>
               ) : (
-                <div className="flex h-36 items-end gap-1.5">
+                <div className="flex h-36 gap-1.5">
                   {finance.monthlyCollection.map((m) => (
-                    <div key={m.month} className="group flex flex-1 flex-col items-center gap-1" title={`${m.month} : ${ar(m.amount)}`}>
-                      <div className="relative flex w-full flex-1 items-end">
+                    <div key={m.month} className="group flex min-w-0 flex-1 flex-col items-center gap-1" title={`${m.month} : ${ar(m.amount)}`}>
+                      <div className="relative flex min-h-0 w-full flex-1 items-end">
                         <div
                           className={cn('w-full rounded-t-sm transition-colors', m.amount > 0 ? 'bg-primary/80 group-hover:bg-primary' : 'bg-muted')}
                           style={{ height: `${Math.max((m.amount / maxMonth) * 100, m.amount > 0 ? 4 : 2)}%` }}
